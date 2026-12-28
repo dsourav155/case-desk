@@ -27,6 +27,12 @@ extend-select = ["B", "I", "S", "UP", "ASYNC"]
 [tool.mypy]
 strict = true
 files = ["src", "tests", "migrations"]
+mypy_path = "src"
+explicit_package_bases = true # allows a conftest.py in more than one folder
+
+[[tool.mypy.overrides]]
+module = "pypdfium2.*"
+ignore_missing_imports = true # it ships no type information
 
 [tool.alembic]
 script_location = "%(here)s/migrations"
@@ -35,11 +41,14 @@ script_location = "%(here)s/migrations"
 strict = true
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
+anyio_mode = "auto"
 filterwarnings = ["error"]
 
 [dependency-groups]
 dev = [
     "mypy>=2.5.0",
+    "pypdf>=7.4.2",
+    "pypdfium2>=5.16.1",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
