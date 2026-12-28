@@ -41,6 +41,16 @@ class NewPassage:
 
 
 @dataclass(frozen=True, slots=True)
+class Passage:
+    id: str
+    document_id: str
+    page: int
+    start_offset: int
+    end_offset: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class Document:
     id: str
     name: str
@@ -186,6 +196,33 @@ class Repo:
                 (self._workspace_id,),
             )
             return True
+
+    async def search_by_meaning(self, vector: Sequence[float], limit: int) -> list[Passage]:
+        """The passages closest to the vector, nearest first. Only from ready documents."""
+        async with (
+            self._connection.transaction(),
+            self._connection.cursor(row_factory=class_row(Passage)) as cursor,
+        ):
+            # The vector index covers all workspaces and the filter runs after it. Without the
+            # first setting, others' passages could use up the index's results and leave few here.
+            await cursor.execute(
+                "SELECT set_config('hnsw.iterative_scan', 'strict_order', true),"
+                " set_config('hnsw.ef_search', '100', true)"
+            )
+            # Never prepared: a stored plan would be the same for small and huge workspaces.
+            await cursor.execute(
+                "SELECT id, document_id, page, start_offset, end_offset, text FROM ("
+                "  SELECT p.*, p.embedding <=> %(vector)s::vector AS distance"
+                "  FROM app.passages p"
+                "  JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                "  WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
+                "  AND p.embedding IS NOT NULL"
+                "  ORDER BY distance LIMIT %(limit)s"
+                ") nearest ORDER BY distance, id",
+                {"vector": str(list(vector)), "workspace": self._workspace_id, "limit": limit},
+                prepare=False,
+            )
+            return await cursor.fetchall()
 
     async def get_answer(self, user_id: str, answer_id: str) -> Answer | None:
         """Only the person who asked can see an answer, and only until it expires."""

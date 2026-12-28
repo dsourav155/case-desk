@@ -19,3 +19,4 @@ tests/integration/test_p1_worker.py
 tests/integration/test_p1_cli.py
 tests/unit/test_p2_embed.py
 tests/integration/test_p2_intake.py
+tests/integration/test_p2_search.py

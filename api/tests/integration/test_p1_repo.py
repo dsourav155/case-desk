@@ -62,6 +62,13 @@ async def add_answer(
     )
 
 
+async def search(repo: Repo) -> object:
+    """Runs through a's handle first, which makes a's document searchable."""
+    vector = [1.0] * 1024
+    await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One", vector)])
+    return await repo.search_by_meaning(vector, 50)
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -69,6 +76,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "list_documents": lambda repo: repo.list_documents(),
     "get_page": lambda repo: repo.get_page("doc-a", 1),
     "list_pages": lambda repo: repo.list_pages("doc-a"),
+    "search_by_meaning": search,
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
 }
