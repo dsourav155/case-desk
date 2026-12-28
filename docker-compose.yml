@@ -1,0 +1,23 @@
+# Local development only. The passwords are throwaway and never used in production.
+name: case-desk
+
+services:
+  postgres:
+    # pgvector 0.8.7, the version offered by the production host.
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/local-db.sql:/docker-entrypoint-initdb.d/local-db.sql:ro
+    healthcheck:
+      # Over TCP: the server that runs the setup file listens only on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

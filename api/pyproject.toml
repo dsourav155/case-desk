@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Answers questions about documents, with a checked quote behind every sentence"
 requires-python = "==3.13.*"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.169.0",
+    "psycopg[binary]>=3.3.11",
     "pydantic>=2.14.4",
 ]
 
@@ -24,7 +26,10 @@ extend-select = ["B", "I", "S", "UP", "ASYNC"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "migrations"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
 
 [tool.pytest]
 strict = true
