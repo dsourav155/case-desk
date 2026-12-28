@@ -11,3 +11,4 @@ tests/unit/test_p0_fixtures.py
 tests/unit/test_p0_fake.py
 tests/integration/test_p1_tables.py
 tests/integration/test_p1_repo.py
+tests/unit/test_p1_chunk.py
