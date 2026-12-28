@@ -1,12 +1,14 @@
 """The answer key: questions, and where in the documents their answers are.
 
 Answers are positions in the stored text, not passages, so they survive a change of splitter.
+An answer has one or more parts that are all needed. Each part lists every place that says it;
+finding any one of them is enough.
 """
 
 from collections.abc import Sequence
 from itertools import pairwise
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -43,13 +45,20 @@ class Question(BaseModel):
 
     id: str = Field(pattern=r"^q\d{3}$")
     set: Group
+    drafted: Literal["hand", "ai"]  # drafts by AI were each checked by a person
     question: str = Field(pattern=r"\S")
-    spans: list[Span]
+    parts: list[Annotated[list[Span], Field(min_length=1)]]
+
+    @property
+    def spans(self) -> list[Span]:
+        return [span for part in self.parts for span in part]
 
     @model_validator(mode="after")
     def _spans_fit(self) -> Self:
-        if (self.set == "unanswerable") == bool(self.spans):
+        if (self.set == "unanswerable") == bool(self.parts):
             raise ValueError("every question has an answer, except the unanswerable ones")
+        if self.set == "final" and self.drafted != "hand":
+            raise ValueError("final questions are written by hand")
         if overlap(self.spans):
             raise ValueError("two places overlap")
         return self
@@ -77,6 +86,18 @@ def read_gold(file: Path) -> list[Question]:
                 raise BadGoldFile(f"{file}, line {number}: same id or question as {other.id}")
         questions.append(question)
     return questions
+
+
+def next_id(questions: Sequence[Question]) -> str:
+    return f"q{max((int(question.id[1:]) for question in questions), default=0) + 1:03}"
+
+
+def remove_question(file: Path, id: str) -> None:
+    """The rest is written beside the file first, so a crash can't lose it."""
+    rest = [question for question in read_gold(file) if question.id != id]
+    new = file.with_suffix(".new")
+    new.write_text("".join(q.model_dump_json() + "\n" for q in rest), encoding="utf-8")
+    new.replace(file)
 
 
 def add_question(file: Path, question: Question) -> None:

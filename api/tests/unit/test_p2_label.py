@@ -35,6 +35,10 @@ class Person:
         self.screen += text + "\n"
 
 
+def texts(question: Question) -> list[list[str]]:
+    return [[span.text for span in part] for part in question.parts]
+
+
 def label(file: Path, *answers: str, group: Group = "tune") -> tuple[list[Question], str]:
     person = Person(*answers)
     Labeller(SOURCES, file, group, ask=person.ask, say=person.say).run()
@@ -63,8 +67,18 @@ def test_second_page_counts_from_the_start_of_the_document(file: Path) -> None:
 
 
 def test_answer_in_two_places_and_moving_between_pages(file: Path) -> None:
-    [question], _ = label(file, "Q?", "1", "2", "p", "1", "y", "1", "1", "n", "1-2", "y", "", "")
-    assert [span.text for span in question.spans] == ["Heading", "Oil pressure\nfell to zero."]
+    [question], _ = label(
+        file, "Q?", "1", "2", "p", "1", "y", "1", "1", "n", "1-2", "y", "a", "", ""
+    )
+    assert texts(question) == [["Heading"], ["Oil pressure\nfell to zero."]]
+
+
+def test_same_answer_somewhere_else_is_another_place_not_another_part(file: Path) -> None:
+    first = ("1", "1", "1", "y", "1", "1", "3", "y", "?", "s")
+    second = ("1", "1", "5", "y", "a", "1", "2", "1", "y", "s", "", "")
+    [question], screen = label(file, "Q?", *first, *second)
+    assert texts(question) == [["Heading", "The crew saw ice"], ["The end", "Oil pressure"]]
+    assert screen.count("also needed") >= 3  # asked again after "?"
 
 
 @pytest.mark.parametrize("wrong", ["0", "6", "4-3", "3-9", "x", "1-2-3", "2", "-1", "²"])
@@ -90,7 +104,7 @@ def test_a_mark_can_be_taken_back(file: Path) -> None:
 
 
 def test_same_place_cannot_count_twice(file: Path) -> None:
-    answers = ("1", "1", "3-4", "y", "1", "1", "4-5", "5", "y", "", "")
+    answers = ("1", "1", "3-4", "y", "1", "1", "4-5", "5", "y", "s", "", "")
     [question], _ = label(file, "Q?", *answers)
     assert [span.text for span in question.spans] == [
         "The crew saw ice\non the wings.",
@@ -135,8 +149,9 @@ def test_file_is_plain_lines_and_keeps_what_is_there(file: Path) -> None:
     assert json.loads(first) == {
         "id": "q001",
         "set": "tune",
+        "drafted": "hand",
         "question": "Café?",
-        "spans": [{"document_sha": SHA, "start": 0, "end": 7, "text": "Heading"}],
+        "parts": [[{"document_sha": SHA, "start": 0, "end": 7, "text": "Heading"}]],
     }
     assert "Café" in first
     assert json.loads(second)["id"] == "q002"
@@ -151,22 +166,27 @@ def test_number_of_a_deleted_question_is_not_a_problem(file: Path) -> None:
 
 
 SPAN = {"document_sha": SHA, "start": 0, "end": 3, "text": "One"}
-GOOD = {"id": "q001", "set": "tune", "question": "Q?", "spans": [SPAN]}
+GOOD = {"id": "q001", "set": "tune", "drafted": "hand", "question": "Q?", "parts": [[SPAN]]}
 OTHER_GOOD = GOOD | {"id": "q002", "question": "Another?"}
 
 
 @pytest.mark.parametrize(
     "change",
     [
-        {"spans": []},
+        {"parts": []},
+        {"parts": [[]]},
+        {"parts": [[SPAN], []]},
+        {"set": "final", "drafted": "ai"},
+        {"drafted": "robot"},
         {"set": "unanswerable"},
         {"set": "test"},
         {"question": " "},
-        {"spans": [SPAN | {"end": 0}]},
-        {"spans": [SPAN | {"end": 4}]},
-        {"spans": [SPAN | {"start": -1}]},
-        {"spans": [SPAN | {"document_sha": "x"}]},
-        {"spans": [SPAN, SPAN]},
+        {"parts": [[SPAN | {"end": 0}]]},
+        {"parts": [[SPAN | {"end": 4}]]},
+        {"parts": [[SPAN | {"start": -1}]]},
+        {"parts": [[SPAN | {"document_sha": "x"}]]},
+        {"parts": [[SPAN, SPAN]]},
+        {"parts": [[SPAN], [SPAN]]},
         {"extra": 1},
     ],
 )
@@ -181,7 +201,7 @@ def test_places_side_by_side_are_fine(file: Path) -> None:
     file.parent.mkdir()
     file.write_text(json.dumps(GOOD) + "\n" + json.dumps(OTHER_GOOD) + "\n")
     assert len(read_gold(file)) == 2
-    file.write_text(json.dumps(GOOD | {"spans": [SPAN | {"start": 3, "end": 6}, SPAN]}))
+    file.write_text(json.dumps(GOOD | {"parts": [[SPAN | {"start": 3, "end": 6}, SPAN]]}))
     assert len(read_gold(file)) == 1
 
 
@@ -195,6 +215,6 @@ def test_same_id_or_question_twice_is_found(file: Path) -> None:
 
 def test_question_added_reads_back(file: Path) -> None:
     span = Span(document_sha=SHA, start=2, end=5, text="abc")
-    question = Question(id="q001", set="final", question="Q?", spans=[span])
+    question = Question(id="q001", set="final", drafted="hand", question="Q?", parts=[[span]])
     add_question(file, question)
     assert read_gold(file) == [question]

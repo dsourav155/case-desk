@@ -29,11 +29,11 @@ def test_the_command(
             (TEXT,),
         )
 
-        def run(workspace: str, typed: str) -> subprocess.CompletedProcess[str]:
+        def run(workspace: str, typed: str, *command: str) -> subprocess.CompletedProcess[str]:
             file = str(tmp_path / "gold.jsonl")
             return subprocess.run(  # noqa: S603
-                [sys.executable, "-m", "casedesk.cli", "label", "--workspace", workspace]
-                + ["--set", "tune", "--file", file],
+                [sys.executable, "-m", "casedesk.cli", *(command or ("label", "--set", "tune"))]
+                + ["--workspace", workspace, "--file", file],
                 # The laptop's model would refuse to connect here: labelling must never need it.
                 env={"DATABASE_URL": address("api"), "CASE_EMBED_PROVIDER": "ollama"},
                 input=typed,
@@ -47,13 +47,21 @@ def test_the_command(
         assert done.returncode == 0, done.stderr
         assert "Name d" in done.stdout
         assert "Name later" not in done.stdout
-        [span] = json.loads((tmp_path / "gold.jsonl").read_text())["spans"]
+        [[span]] = json.loads((tmp_path / "gold.jsonl").read_text())["parts"]
         assert span == {
             "document_sha": sha,
             "start": 15,
             "end": 48,
             "text": "The left engine\nlost oil pressure",
         }
+        drafts = tmp_path / "drafts.jsonl"
+        text = (tmp_path / "gold.jsonl").read_text()
+        drafts.write_text(text.replace("What failed?", "What broke?"))
+        done = run("l", "\ny\n\n", "review", "--drafts", str(drafts))
+        assert done.returncode == 0, done.stderr
+        assert "[[The left engine\nlost oil pressure]]" in done.stdout
+        assert drafts.read_text() == ""
+        assert "What broke?" in (tmp_path / "gold.jsonl").read_text()
         missing = run("nowhere", "")
         assert missing.returncode == 1
         assert "no documents" in missing.stderr

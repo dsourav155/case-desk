@@ -22,3 +22,4 @@ tests/integration/test_p2_intake.py
 tests/integration/test_p2_search.py
 tests/unit/test_p2_label.py
 tests/integration/test_p2_label.py
+tests/unit/test_p2_review.py

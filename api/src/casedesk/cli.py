@@ -18,7 +18,7 @@ from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
 from casedesk.db.workspaces import create_workspace, workspace_exists
 from casedesk.evals.gold import WANTED, BadGoldFile
-from casedesk.evals.label import Labeller, Source
+from casedesk.evals.label import Labeller, Reviewer, Source
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import FileInfo, Uploader
 from casedesk.intake.worker import Worker
@@ -141,10 +141,14 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
         if args.command == "ingest":
             async with open_embedder(settings) as embedder:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
-        if args.command == "label":
+        if args.command in ("label", "review"):
             import readline  # noqa: F401  (lets the arrow keys work while typing)
 
-            Labeller(await read_sources(pool, args.workspace), args.file, args.set).run()
+            sources = await read_sources(pool, args.workspace)
+            if args.command == "label":
+                Labeller(sources, args.file, args.set).run()
+            else:
+                Reviewer(sources, args.file, args.drafts).run()
             return True
         async with pool.connection() as connection:
             print(
@@ -171,7 +175,11 @@ def main() -> None:
     label = commands.add_parser("label", help="write questions and mark where their answers are")
     label.add_argument("--workspace", required=True, metavar="ID")
     label.add_argument("--set", required=True, choices=list(WANTED))
-    label.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
+    review = commands.add_parser("review", help="check drafted questions before they count")
+    review.add_argument("--workspace", required=True, metavar="ID")
+    review.add_argument("--drafts", type=Path, default=Path("eval/drafts.jsonl"))
+    for command in (label, review):
+        command.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
     args = parser.parse_args()
 
     try:
