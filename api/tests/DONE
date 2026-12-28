@@ -1,0 +1,7 @@
+# Finished test files. `make check` runs them all and fails if one is broken or missing.
+# Those in tests/integration need `make db-up`.
+tests/unit/test_p0_package.py
+tests/unit/test_p0_config.py
+tests/unit/test_p0_log.py
+tests/integration/test_p0_database.py
+tests/unit/test_p0_check.py

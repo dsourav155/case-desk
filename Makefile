@@ -31,4 +31,5 @@ test: ## All tests (needs make db-up)
 test-p%: ## Tests for one part, e.g. make test-p0
 	$(UV) run --frozen pytest -k test_p$*_
 
-check: lint typecheck test ## Everything that must pass before a commit
+check: ## Everything that must pass before a commit (needs make db-up)
+	@./scripts/check.sh

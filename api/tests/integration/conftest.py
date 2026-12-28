@@ -45,7 +45,7 @@ def _template(admin: psycopg.Connection) -> str:
 
 
 @pytest.fixture(scope="session")
-def database() -> str:
+def database() -> Iterator[str]:
     if conninfo_to_dict(ADMIN_URL).get("host") not in ("127.0.0.1", "localhost"):
         pytest.exit("Tests create and drop databases, so they only run on a local server.")
     try:
@@ -54,6 +54,8 @@ def database() -> str:
         pytest.exit("No test database. Start it with: make db-up")
     name = "casedesk_test_" + os.environ.get("PYTEST_XDIST_WORKER", "main")
     with admin:
+        # Held until the tests end, so a second run waits instead of dropping this one's database.
+        admin.execute("SELECT pg_advisory_lock(hashtext(%s))", (name,))
         # One worker at a time: a template can't be copied while someone is connected to it.
         admin.execute("SELECT pg_advisory_lock(hashtext('casedesk_template'))")
         template = _template(admin)
@@ -62,7 +64,8 @@ def database() -> str:
         admin.execute(
             sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(test_db, sql.Identifier(template))
         )
-    return name
+        admin.execute("SELECT pg_advisory_unlock(hashtext('casedesk_template'))")
+        yield name
 
 
 @pytest.fixture
