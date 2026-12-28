@@ -17,6 +17,8 @@ from casedesk.config import Settings, load_settings
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
 from casedesk.db.workspaces import create_workspace, workspace_exists
+from casedesk.evals.gold import WANTED, BadGoldFile
+from casedesk.evals.label import Labeller, Source
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import FileInfo, Uploader
 from casedesk.intake.worker import Worker
@@ -124,11 +126,26 @@ async def ingest(
     return all_ready
 
 
+async def read_sources(pool: Pool, workspace_id: str) -> list[Source]:
+    """The text of every ready document, oldest first."""
+    async with pool.connection() as connection:
+        repo = for_workspace(connection, workspace_id)
+        documents = [d for d in reversed(await repo.list_documents()) if d.status == "ready"]
+        if not documents:
+            raise Problem(f"there are no documents in workspace {workspace_id}")
+        return [Source(d.sha256.hex(), d.name, await repo.list_pages(d.id)) for d in documents]
+
+
 async def run(args: argparse.Namespace, settings: Settings) -> bool:
     async with open_pool(settings.database_url.get_secret_value()) as pool:
         if args.command == "ingest":
             async with open_embedder(settings) as embedder:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
+        if args.command == "label":
+            import readline  # noqa: F401  (lets the arrow keys work while typing)
+
+            Labeller(await read_sources(pool, args.workspace), args.file, args.set).run()
+            return True
         async with pool.connection() as connection:
             print(
                 await create_workspace(
@@ -151,13 +168,17 @@ def main() -> None:
     load = commands.add_parser("ingest", help="load the documents listed in a manifest.json")
     load.add_argument("folder", type=Path)
     load.add_argument("--workspace", required=True, metavar="ID")
+    label = commands.add_parser("label", help="write questions and mark where their answers are")
+    label.add_argument("--workspace", required=True, metavar="ID")
+    label.add_argument("--set", required=True, choices=list(WANTED))
+    label.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
     args = parser.parse_args()
 
     try:
         settings = load_settings(os.environ)
         setup_logging("warning", sys.stderr)
         succeeded = asyncio.run(run(args, settings))
-    except (Problem, ValidationError) as problem:
+    except (Problem, BadGoldFile, ValidationError) as problem:
         sys.exit(str(problem))
     except OperationalError as error:
         sys.exit(f"the database could not be used ({type(error).__name__})")

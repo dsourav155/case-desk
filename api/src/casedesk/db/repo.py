@@ -55,6 +55,7 @@ class Document:
     id: str
     name: str
     source_url: str | None
+    sha256: bytes
     mime: str
     page_count: int
     char_count: int
@@ -110,7 +111,7 @@ class Repo:
     async def find_document(self, sha256: bytes) -> Document | None:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
-                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
                 " created_at FROM app.documents WHERE workspace_id = %s AND sha256 = %s",
                 (self._workspace_id, sha256),
             )
@@ -119,7 +120,7 @@ class Repo:
     async def get_document(self, document_id: str) -> Document | None:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
-                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
                 " created_at FROM app.documents WHERE workspace_id = %s AND id = %s",
                 (self._workspace_id, document_id),
             )
@@ -129,7 +130,7 @@ class Repo:
         """Newest first."""
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
-                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
                 " created_at FROM app.documents WHERE workspace_id = %s"
                 " ORDER BY created_at DESC, id DESC",
                 (self._workspace_id,),
