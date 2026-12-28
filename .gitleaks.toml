@@ -1,0 +1,17 @@
+# The standard gitleaks rules, plus one they lack: a database address with a password in it.
+title = "case-desk"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-url-password"
+description = "Database address with a password"
+regex = '''postgres(?:ql)?(?:\+\w+)?://[^\s:/@]+:([^\s:/@<>{}$]+)@[\w.-]+'''
+secretGroup = 1
+keywords = ["postgres"]
+
+[[rules.allowlists]]
+description = "This machine, or a name reserved for examples"
+regexTarget = "match"
+regexes = ['''@(?:127\.0\.0\.1|localhost|(?:[\w-]+\.)*example(?:\.com)?)$''']

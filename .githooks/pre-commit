@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stops a commit that contains something that looks like a password or key.
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null; then
+	echo "commit stopped: gitleaks is not installed (brew install gitleaks)" >&2
+	exit 1
+fi
+gitleaks git --pre-commit --staged --redact --no-banner --verbose

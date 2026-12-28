@@ -5,3 +5,4 @@ tests/unit/test_p0_config.py
 tests/unit/test_p0_log.py
 tests/integration/test_p0_database.py
 tests/unit/test_p0_check.py
+tests/unit/test_p0_secrets.py

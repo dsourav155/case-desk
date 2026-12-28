@@ -1,13 +1,14 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check db-up db-down migrate
+.PHONY: help setup lint typecheck test check audit db-up db-down migrate
 UV := uv --directory api
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_%-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
 
-setup: ## Install the exact locked dependencies
+setup: ## Install the exact locked dependencies and turn on the commit hook
 	$(UV) sync --frozen
+	git config core.hooksPath .githooks
 
 lint: ## Lint and format check (Ruff)
 	$(UV) run --frozen ruff check .
@@ -33,3 +34,9 @@ test-p%: ## Tests for one part, e.g. make test-p0
 
 check: ## Everything that must pass before a commit (needs make db-up)
 	@./scripts/check.sh
+
+audit: ## Known vulnerabilities in dependencies, and secrets anywhere in the git history
+	@list=$$(mktemp) && trap 'rm -f "$$list"' EXIT && \
+	$(UV) export --frozen --no-emit-project --quiet --output-file "$$list" >/dev/null && \
+	uvx pip-audit@2.10.1 --requirement "$$list" --require-hashes --disable-pip
+	gitleaks git . --redact --no-banner --verbose
