@@ -13,3 +13,5 @@ tests/integration/test_p1_tables.py
 tests/integration/test_p1_repo.py
 tests/unit/test_p1_chunk.py
 tests/unit/test_p1_extract.py
+tests/unit/test_p1_upload_info.py
+tests/integration/test_p1_upload.py
