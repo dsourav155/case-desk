@@ -69,13 +69,18 @@ def database() -> Iterator[str]:
 
 
 @pytest.fixture
-def connect(database: str) -> Iterator[Connect]:
-    """Connects as migrator, api or web. Local passwords equal the role names."""
+def address(database: str) -> Callable[[str], str]:
+    """The test database's address for a role. Local passwords equal the role names."""
+    return lambda role: make_conninfo(ADMIN_URL, dbname=database, user=role, password=role)
+
+
+@pytest.fixture
+def connect(address: Callable[[str], str]) -> Iterator[Connect]:
+    """Connects as migrator, api or web."""
     opened: list[psycopg.Connection] = []
 
     def _connect(role: str) -> psycopg.Connection:
-        url = make_conninfo(ADMIN_URL, dbname=database, user=role, password=role)
-        opened.append(psycopg.connect(url, autocommit=True))
+        opened.append(psycopg.connect(address(role), autocommit=True))
         return opened[-1]
 
     yield _connect

@@ -1,0 +1,151 @@
+"""Queries for one workspace's rows. `for_workspace` is the only way to get them.
+
+Every query filters by the workspace, so an id from another workspace finds nothing.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from psycopg import AsyncConnection
+from psycopg.rows import class_row
+
+
+@dataclass(frozen=True, slots=True)
+class NewDocument:
+    id: str
+    name: str
+    source_url: str | None
+    sha256: bytes
+    mime: str
+    char_count: int
+    uploaded_by: str
+
+
+@dataclass(frozen=True, slots=True)
+class Page:
+    number: int
+    start_offset: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Document:
+    id: str
+    name: str
+    source_url: str | None
+    mime: str
+    page_count: int
+    char_count: int
+    status: str
+    error_code: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    id: str
+    mode: str
+    question: str
+    status: str
+    created_at: datetime
+
+
+class Repo:
+    def __init__(self, connection: AsyncConnection, workspace_id: str) -> None:
+        self._connection = connection
+        self._workspace_id = workspace_id
+
+    async def add_document(self, document: NewDocument, pages: Sequence[Page]) -> bool:
+        """Saves the document with all its pages. False if the workspace already has the file."""
+        async with self._connection.transaction():
+            added = await self._connection.execute(
+                "INSERT INTO app.documents (id, workspace_id, name, source_url, sha256, mime,"
+                " page_count, char_count, status, uploaded_by)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'processing', %s)"
+                " ON CONFLICT (workspace_id, sha256) DO NOTHING",
+                (
+                    document.id,
+                    self._workspace_id,
+                    document.name,
+                    document.source_url,
+                    document.sha256,
+                    document.mime,
+                    len(pages),
+                    document.char_count,
+                    document.uploaded_by,
+                ),
+            )
+            if not added.rowcount:
+                return False
+            async with self._connection.cursor() as cursor:
+                await cursor.executemany(
+                    "INSERT INTO app.pages (document_id, number, start_offset, text)"
+                    " VALUES (%s, %s, %s, %s)",
+                    [(document.id, page.number, page.start_offset, page.text) for page in pages],
+                )
+            return True
+
+    async def find_document(self, sha256: bytes) -> Document | None:
+        async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
+            await cursor.execute(
+                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                " created_at FROM app.documents WHERE workspace_id = %s AND sha256 = %s",
+                (self._workspace_id, sha256),
+            )
+            return await cursor.fetchone()
+
+    async def get_document(self, document_id: str) -> Document | None:
+        async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
+            await cursor.execute(
+                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                " created_at FROM app.documents WHERE workspace_id = %s AND id = %s",
+                (self._workspace_id, document_id),
+            )
+            return await cursor.fetchone()
+
+    async def list_documents(self) -> list[Document]:
+        """Newest first."""
+        async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
+            await cursor.execute(
+                "SELECT id, name, source_url, mime, page_count, char_count, status, error_code,"
+                " created_at FROM app.documents WHERE workspace_id = %s"
+                " ORDER BY created_at DESC, id DESC",
+                (self._workspace_id,),
+            )
+            return await cursor.fetchall()
+
+    async def get_page(self, document_id: str, number: int) -> Page | None:
+        async with self._connection.cursor(row_factory=class_row(Page)) as cursor:
+            await cursor.execute(
+                "SELECT p.number, p.start_offset, p.text FROM app.pages p"
+                " JOIN app.documents d ON d.id = p.document_id"
+                " WHERE d.workspace_id = %s AND d.id = %s AND p.number = %s",
+                (self._workspace_id, document_id, number),
+            )
+            return await cursor.fetchone()
+
+    async def get_answer(self, user_id: str, answer_id: str) -> Answer | None:
+        """Only the person who asked can see an answer, and only until it expires."""
+        async with self._connection.cursor(row_factory=class_row(Answer)) as cursor:
+            await cursor.execute(
+                "SELECT id, mode, question, status, created_at FROM app.answers"
+                " WHERE workspace_id = %s AND user_id = %s AND id = %s AND expires_at > now()",
+                (self._workspace_id, user_id, answer_id),
+            )
+            return await cursor.fetchone()
+
+    async def list_answers(self, user_id: str) -> list[Answer]:
+        """The person's own unexpired answers, newest first."""
+        async with self._connection.cursor(row_factory=class_row(Answer)) as cursor:
+            await cursor.execute(
+                "SELECT id, mode, question, status, created_at FROM app.answers"
+                " WHERE workspace_id = %s AND user_id = %s AND expires_at > now()"
+                " ORDER BY created_at DESC, id DESC",
+                (self._workspace_id, user_id),
+            )
+            return await cursor.fetchall()
+
+
+def for_workspace(connection: AsyncConnection, workspace_id: str) -> Repo:
+    return Repo(connection, workspace_id)

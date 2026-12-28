@@ -1,0 +1,198 @@
+"""One workspace must never see or change another's rows, whatever ids it is given.
+
+Workspaces "a" and "b" hold the same kinds of rows. Each query runs through a's handle, where it
+must find something, and through b's handle with a's ids, where it must find nothing.
+"""
+
+import inspect
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+
+import psycopg
+import pytest
+
+from casedesk.db import repo
+from casedesk.db.pool import open_pool
+from casedesk.db.repo import NewDocument, Page, Repo, for_workspace
+
+NOW = datetime.now(UTC)
+
+
+def document(name: str, file: bytes = b"file") -> NewDocument:
+    return NewDocument(
+        id=f"doc-{name}",
+        name=f"{name}.pdf",
+        source_url=None,
+        sha256=file.ljust(32, b"."),
+        mime="application/pdf",
+        char_count=9,
+        uploaded_by=f"user-{name}",
+    )
+
+
+PAGES = [Page(1, 0, "One"), Page(2, 4, "Two")]
+
+
+@pytest.fixture
+async def db(address: Callable[[str], str]) -> AsyncIterator[psycopg.AsyncConnection]:
+    async with (
+        await psycopg.AsyncConnection.connect(address("api"), autocommit=True) as connection,
+        connection.transaction(force_rollback=True),
+    ):
+        for name in ("a", "b"):
+            await connection.execute(
+                "INSERT INTO app.workspaces (id, name) VALUES (%s, %s)", (name, name)
+            )
+        await for_workspace(connection, "a").add_document(document("a"), PAGES)
+        await add_answer(connection, "answer-a", "a", "user-a")
+        yield connection
+
+
+async def add_answer(
+    db: psycopg.AsyncConnection,
+    id: str,
+    workspace: str,
+    user: str,
+    expires: datetime = NOW + timedelta(days=1),
+) -> None:
+    await db.execute(
+        "INSERT INTO app.answers (id, workspace_id, user_id, mode, question, status, model,"
+        " expires_at) VALUES (%s, %s, %s, 'documents', 'What?', 'answered', 'fake', %s)",
+        (id, workspace, user, expires),
+    )
+
+
+# Every read, called with a's ids.
+READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
+    "find_document": lambda repo: repo.find_document(document("a").sha256),
+    "get_document": lambda repo: repo.get_document("doc-a"),
+    "list_documents": lambda repo: repo.list_documents(),
+    "get_page": lambda repo: repo.get_page("doc-a", 1),
+    "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
+    "list_answers": lambda repo: repo.list_answers("user-a"),
+}
+
+
+# Every write, tried by b against a's rows. It may fail, or work inside b only.
+async def b_adds_the_same_file(b: Repo) -> None:
+    assert await b.add_document(document("b"), PAGES)
+
+
+async def b_reuses_a_document_id(b: Repo) -> None:
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        await b.add_document(document("a", b"other"), PAGES)
+
+
+WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
+    "add_document": [b_adds_the_same_file, b_reuses_a_document_id],
+}
+
+
+def test_every_query_has_an_isolation_test() -> None:
+    queries = {name for name, _ in inspect.getmembers(Repo, callable) if not name.startswith("_")}
+    assert queries == READS.keys() | WRITES.keys()
+
+
+def test_there_is_no_way_around_the_workspace() -> None:
+    functions = {
+        name
+        for name, function in inspect.getmembers(repo, inspect.isfunction)
+        if function.__module__ == repo.__name__
+    }
+    assert functions == {"for_workspace"}
+
+
+@pytest.mark.parametrize("read", READS.values(), ids=READS)
+async def test_read_finds_only_its_own_workspace(
+    db: psycopg.AsyncConnection, read: Callable[[Repo], Awaitable[object]]
+) -> None:
+    assert await read(for_workspace(db, "a"))
+    assert not await read(for_workspace(db, "b"))
+
+
+async def everything_of_a(db: psycopg.AsyncConnection) -> list[object]:
+    found: list[object] = []
+    for query in (
+        "SELECT to_jsonb(d) FROM app.documents d WHERE workspace_id = 'a' ORDER BY id",
+        "SELECT to_jsonb(p) FROM app.pages p WHERE document_id = 'doc-a' ORDER BY number",
+        "SELECT to_jsonb(w) FROM app.workspaces w WHERE id = 'a'",
+        "SELECT to_jsonb(a) FROM app.answers a WHERE workspace_id = 'a' ORDER BY id",
+    ):
+        found += await (await db.execute(query)).fetchall()
+    return found
+
+
+@pytest.mark.parametrize("write", [write for writes in WRITES.values() for write in writes])
+async def test_write_leaves_the_other_workspace_alone(
+    db: psycopg.AsyncConnection, write: Callable[[Repo], Awaitable[None]]
+) -> None:
+    before = await everything_of_a(db)
+    await write(for_workspace(db, "b"))
+    assert await everything_of_a(db) == before
+
+
+async def test_added_document_reads_back(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    found = await a.get_document("doc-a")
+    assert found
+    assert (found.name, found.page_count, found.status) == ("a.pdf", 2, "processing")
+    assert found == await a.find_document(document("a").sha256)
+    assert await a.list_documents() == [found]
+    assert [await a.get_page("doc-a", number) for number in (1, 2, 3)] == [*PAGES, None]
+
+
+async def test_same_file_twice_adds_nothing(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    before = await everything_of_a(db)
+    assert not await a.add_document(document("again"), PAGES)
+    assert await everything_of_a(db) == before
+
+
+async def test_document_is_not_saved_without_all_its_pages(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        await a.add_document(document("bad", b"other"), [PAGES[0], PAGES[0]])
+    assert await a.get_document("doc-bad") is None
+
+
+async def test_values_are_never_read_as_sql(db: psycopg.AsyncConnection) -> None:
+    trick = "' OR '1'='1"
+    assert not await for_workspace(db, trick).list_documents()
+    assert not await for_workspace(db, "a").get_document(trick)
+    assert not await for_workspace(db, "a").list_answers(trick)
+
+
+async def test_answers_are_hidden_from_colleagues(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    assert await a.get_answer("user-a", "answer-a")
+    assert not await a.get_answer("colleague", "answer-a")
+    assert not await a.list_answers("colleague")
+
+
+async def test_expired_answers_are_hidden_before_they_are_deleted(
+    db: psycopg.AsyncConnection,
+) -> None:
+    await add_answer(db, "old", "a", "user-a", expires=NOW - timedelta(seconds=1))
+    a = for_workspace(db, "a")
+    assert not await a.get_answer("user-a", "old")
+    assert [answer.id for answer in await a.list_answers("user-a")] == ["answer-a"]
+
+
+async def test_pool_replaces_a_connection_the_server_closed(
+    address: Callable[[str], str],
+) -> None:
+    async with open_pool(address("api")) as pool:
+        async with pool.connection() as connection:
+            first = connection.info.backend_pid
+        async with await psycopg.AsyncConnection.connect(address("api")) as other:
+            await other.execute("SELECT pg_terminate_backend(%s, 1000)", (first,))
+        async with pool.connection() as connection:
+            assert connection.info.backend_pid != first
+            assert await (await connection.execute("SELECT 1")).fetchone() == (1,)
+
+
+async def test_pool_opens_while_the_database_is_down() -> None:
+    async with open_pool("postgresql://api:api@127.0.0.1:1/none", timeout=0.1) as pool:
+        with pytest.raises(psycopg.OperationalError):
+            async with pool.connection():
+                pass
