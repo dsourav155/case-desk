@@ -100,13 +100,13 @@ dependencies = [
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic" },
+    { name = "pypdfium2" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "mypy" },
     { name = "pypdf" },
-    { name = "pypdfium2" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -117,13 +117,13 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.169.0" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.11" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pypdfium2", specifier = ">=5.16.1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "pypdf", specifier = ">=7.4.2" },
-    { name = "pypdfium2", specifier = ">=5.16.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
 ]
