@@ -38,6 +38,16 @@ async def claim(connection: AsyncConnection) -> Job | None:
         return await cursor.fetchone()
 
 
+async def renew(connection: AsyncConnection, job: Job) -> bool:
+    """Another five minutes. False if the document is gone or someone else has it now."""
+    renewed = await connection.execute(
+        "UPDATE app.documents SET lease_until = now() + interval '5 minutes'"
+        " WHERE workspace_id = %s AND id = %s AND status = 'processing' AND attempts = %s",
+        (job.workspace_id, job.document_id, job.attempt),
+    )
+    return renewed.rowcount == 1
+
+
 async def seconds_until_next(connection: AsyncConnection) -> float | None:
     """How long until a document can be taken. None if nothing is waiting."""
     found = await connection.execute(

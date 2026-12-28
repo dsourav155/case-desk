@@ -37,6 +37,7 @@ class NewPassage:
     start_offset: int
     end_offset: int
     text: str
+    embedding: list[float] | None = None  # without one, meaning search can't find the passage
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,8 +164,8 @@ class Repo:
             async with self._connection.cursor() as cursor:
                 await cursor.executemany(
                     "INSERT INTO app.passages (id, workspace_id, document_id, ordinal, page,"
-                    " start_offset, end_offset, text, term_count)"
-                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0)",
+                    " start_offset, end_offset, text, embedding, term_count)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::vector, 0)",
                     [
                         (
                             passage.id,
@@ -175,6 +176,7 @@ class Repo:
                             passage.start_offset,
                             passage.end_offset,
                             passage.text,
+                            None if passage.embedding is None else str(passage.embedding),
                         )
                         for passage in passages
                     ],

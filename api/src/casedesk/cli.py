@@ -20,6 +20,8 @@ from casedesk.db.workspaces import create_workspace, workspace_exists
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import FileInfo, Uploader
 from casedesk.intake.worker import Worker
+from casedesk.llm.client import Embedder
+from casedesk.llm.embed import open_embedder
 from casedesk.log import setup_logging
 
 type Pool = AsyncConnectionPool[AsyncConnection]
@@ -74,19 +76,24 @@ async def _whole(data: bytes) -> AsyncIterator[bytes]:
 
 async def _finish(pool: Pool, worker: Worker, workspace_id: str, document: Document) -> Document:
     """Works until the document is done, by this worker or by the live app's."""
-    async with asyncio.timeout(WAIT_SECONDS):
-        while document.status == "processing":
-            if not await worker.run_once():
-                await asyncio.sleep(0.2)
-            async with pool.connection() as connection:
-                found = await for_workspace(connection, workspace_id).get_document(document.id)
-            if found is None:
-                raise Problem("the document was deleted meanwhile")
-            document = found
+    waited = 0.0  # only while someone else has it; our own work may take minutes
+    while document.status == "processing":
+        if not await worker.run_once():
+            if waited >= WAIT_SECONDS:
+                raise TimeoutError
+            await asyncio.sleep(0.2)
+            waited += 0.2
+        async with pool.connection() as connection:
+            found = await for_workspace(connection, workspace_id).get_document(document.id)
+        if found is None:
+            raise Problem("the document was deleted meanwhile")
+        document = found
     return document
 
 
-async def ingest(pool: Pool, settings: Settings, folder: Path, workspace_id: str) -> bool:
+async def ingest(
+    pool: Pool, embedder: Embedder, settings: Settings, folder: Path, workspace_id: str
+) -> bool:
     """Loads the listed documents. False if one of them could not be loaded."""
     documents = read_manifest(folder)
     async with pool.connection() as connection:
@@ -94,7 +101,7 @@ async def ingest(pool: Pool, settings: Settings, folder: Path, workspace_id: str
             raise Problem(f"there is no workspace {workspace_id}")
     extractor = Extractor(max_pages=settings.max_pages)
     uploader = Uploader(pool, extractor, max_bytes=settings.max_file_mb * 2**20)
-    worker = Worker(pool)
+    worker = Worker(pool, embedder)
     all_ready = True
     for listed in documents:
         info = FileInfo(name=listed.name, source_url=listed.source_url)
@@ -120,7 +127,8 @@ async def ingest(pool: Pool, settings: Settings, folder: Path, workspace_id: str
 async def run(args: argparse.Namespace, settings: Settings) -> bool:
     async with open_pool(settings.database_url.get_secret_value()) as pool:
         if args.command == "ingest":
-            return await ingest(pool, settings, args.folder, args.workspace)
+            async with open_embedder(settings) as embedder:
+                return await ingest(pool, embedder, settings, args.folder, args.workspace)
         async with pool.connection() as connection:
             print(
                 await create_workspace(

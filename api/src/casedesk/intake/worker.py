@@ -4,18 +4,22 @@ import asyncio
 import logging
 from bisect import bisect_right
 from contextlib import suppress
+from dataclasses import replace
+from itertools import batched
 
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from casedesk.core.chunk import split
 from casedesk.core.ids import new_id
-from casedesk.db.jobs import Job, claim, seconds_until_next
+from casedesk.db.jobs import Job, claim, renew, seconds_until_next
 from casedesk.db.repo import NewPassage, Page, for_workspace
+from casedesk.llm.client import Embedder
 
 log = logging.getLogger(__name__)
 
 RETRY_SECONDS = 60.0
+BATCH = 32
 
 
 def make_passages(pages: list[Page]) -> list[NewPassage]:
@@ -35,8 +39,13 @@ def make_passages(pages: list[Page]) -> list[NewPassage]:
 
 
 class Worker:
-    def __init__(self, pool: AsyncConnectionPool[AsyncConnection]) -> None:
+    """Without an embedder, passages are saved without vectors."""
+
+    def __init__(
+        self, pool: AsyncConnectionPool[AsyncConnection], embedder: Embedder | None = None
+    ) -> None:
         self._pool = pool
+        self._embedder = embedder
         self._wake = asyncio.Event()
 
     def wake(self) -> None:
@@ -77,6 +86,18 @@ class Worker:
         async with self._pool.connection() as connection:
             pages = await for_workspace(connection, job.workspace_id).list_pages(job.document_id)
         passages = make_passages(pages)
+        if self._embedder:
+            embedded: list[NewPassage] = []
+            for batch in batched(passages, BATCH, strict=False):
+                async with self._pool.connection() as connection:
+                    if not await renew(connection, job):
+                        return
+                vectors, _ = await self._embedder.embed([passage.text for passage in batch])
+                embedded += [
+                    replace(passage, embedding=vector)
+                    for passage, vector in zip(batch, vectors, strict=True)
+                ]
+            passages = embedded
         async with self._pool.connection() as connection:
             repo = for_workspace(connection, job.workspace_id)
             await repo.save_passages(job.document_id, job.attempt, passages)
