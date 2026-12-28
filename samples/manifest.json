@@ -1,0 +1,23 @@
+{
+  "credit": "Reports by the US National Transportation Safety Board (NTSB), www.ntsb.gov. Download each one from its source_url into this folder; the PDFs are not part of this repository.",
+  "documents": [
+    {
+      "file": "AAR1001.pdf",
+      "name": "NTSB AAR-10-01: Loss of control on approach, Colgan Air flight 3407, 2009",
+      "source_url": "https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR1001.pdf",
+      "sha256": "1baff6efee24d19137567af6918f3fa83a6d88f1283623536388c6cbab122cdd"
+    },
+    {
+      "file": "AAR1401.pdf",
+      "name": "NTSB AAR-14-01: Descent below visual glidepath, Asiana Airlines flight 214, 2013",
+      "source_url": "https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR1401.pdf",
+      "sha256": "842b2947e957b64d948d6a9d38a4aac3203f11f22946906c8e807a94a9508e6f"
+    },
+    {
+      "file": "AAR2001.pdf",
+      "name": "NTSB AAR-20-01: Helicopter air ambulance collision with terrain, Survival Flight, 2019",
+      "source_url": "https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR2001.pdf",
+      "sha256": "3085d6c6071ef958558144f0097801d911756df92825c1ebd67e356d8e0bd88e"
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+"""Commands for the person who runs the app. Settings come from the environment."""
+
+import argparse
+import asyncio
+import hashlib
+import os
+import sys
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Annotated
+
+from psycopg import AsyncConnection, OperationalError
+from psycopg_pool import AsyncConnectionPool
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from casedesk.config import Settings, load_settings
+from casedesk.db.pool import open_pool
+from casedesk.db.repo import Document, for_workspace
+from casedesk.db.workspaces import create_workspace, workspace_exists
+from casedesk.intake.extract import Extractor, FileRefused
+from casedesk.intake.upload import FileInfo, Uploader
+from casedesk.intake.worker import Worker
+from casedesk.log import setup_logging
+
+type Pool = AsyncConnectionPool[AsyncConnection]
+
+WAIT_SECONDS = 60
+
+
+class Problem(Exception):
+    """Something the person can fix. Shown without a traceback."""
+
+
+class Listed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: str = Field(pattern=r"^[^/\\]+$")
+    name: str
+    source_url: str = Field(pattern=r"^https://")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class Manifest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    credit: str
+    documents: Annotated[list[Listed], Field(min_length=1)]
+
+
+def read_manifest(folder: Path) -> list[Listed]:
+    """The listed documents, once every file is known to be there and unchanged."""
+    path = folder / "manifest.json"
+    try:
+        documents = Manifest.model_validate_json(path.read_bytes()).documents
+    except (OSError, ValidationError) as error:
+        raise Problem(f"{path}: {error}") from None
+    problems = []
+    for listed in documents:
+        file = folder / listed.file
+        if not file.is_file():
+            problems.append(f"{listed.file} is missing. Download it from {listed.source_url}")
+        elif hashlib.sha256(file.read_bytes()).hexdigest() != listed.sha256:
+            problems.append(
+                f"{listed.file} is not the listed version. Download it from {listed.source_url}"
+            )
+    if problems:
+        raise Problem("\n".join(problems))
+    return documents
+
+
+async def _whole(data: bytes) -> AsyncIterator[bytes]:
+    yield data
+
+
+async def _finish(pool: Pool, worker: Worker, workspace_id: str, document: Document) -> Document:
+    """Works until the document is done, by this worker or by the live app's."""
+    async with asyncio.timeout(WAIT_SECONDS):
+        while document.status == "processing":
+            if not await worker.run_once():
+                await asyncio.sleep(0.2)
+            async with pool.connection() as connection:
+                found = await for_workspace(connection, workspace_id).get_document(document.id)
+            if found is None:
+                raise Problem("the document was deleted meanwhile")
+            document = found
+    return document
+
+
+async def ingest(pool: Pool, settings: Settings, folder: Path, workspace_id: str) -> bool:
+    """Loads the listed documents. False if one of them could not be loaded."""
+    documents = read_manifest(folder)
+    async with pool.connection() as connection:
+        if not await workspace_exists(connection, workspace_id):
+            raise Problem(f"there is no workspace {workspace_id}")
+    extractor = Extractor(max_pages=settings.max_pages)
+    uploader = Uploader(pool, extractor, max_bytes=settings.max_file_mb * 2**20)
+    worker = Worker(pool)
+    all_ready = True
+    for listed in documents:
+        info = FileInfo(name=listed.name, source_url=listed.source_url)
+        try:
+            document, is_new = await uploader.add(
+                workspace_id, "cli", info, _whole((folder / listed.file).read_bytes())
+            )
+            document = await _finish(pool, worker, workspace_id, document)
+        except FileRefused as refused:
+            print(f"{listed.file}: refused, {refused.code}", file=sys.stderr)
+            all_ready = False
+            continue
+        except TimeoutError:
+            print(f"{listed.file}: not ready yet, run this again later", file=sys.stderr)
+            all_ready = False
+            continue
+        pages = f"{document.page_count} page{'' if document.page_count == 1 else 's'}"
+        print(f"{listed.file}: {document.status}, {pages}{'' if is_new else ' (already there)'}")
+        all_ready = all_ready and document.status == "ready"
+    return all_ready
+
+
+async def run(args: argparse.Namespace, settings: Settings) -> bool:
+    async with open_pool(settings.database_url.get_secret_value()) as pool:
+        if args.command == "ingest":
+            return await ingest(pool, settings, args.folder, args.workspace)
+        async with pool.connection() as connection:
+            print(
+                await create_workspace(
+                    connection, args.name, is_sample=args.sample, owner=args.owner
+                )
+            )
+        return True
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="casedesk", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    workspace = commands.add_parser("workspace", help="manage workspaces")
+    create = workspace.add_subparsers(dest="action", required=True).add_parser(
+        "create", help="create a workspace and print its id"
+    )
+    create.add_argument("name")
+    create.add_argument("--owner", metavar="USER_ID")
+    create.add_argument("--sample", action="store_true", help="open to every signed-in visitor")
+    load = commands.add_parser("ingest", help="load the documents listed in a manifest.json")
+    load.add_argument("folder", type=Path)
+    load.add_argument("--workspace", required=True, metavar="ID")
+    args = parser.parse_args()
+
+    try:
+        settings = load_settings(os.environ)
+        setup_logging("warning", sys.stderr)
+        succeeded = asyncio.run(run(args, settings))
+    except (Problem, ValidationError) as problem:
+        sys.exit(str(problem))
+    except OperationalError as error:
+        sys.exit(f"the database could not be used ({type(error).__name__})")
+    sys.exit(0 if succeeded else 1)
+
+
+if __name__ == "__main__":
+    main()

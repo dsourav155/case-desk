@@ -11,6 +11,9 @@ dependencies = [
     "pypdfium2>=5.16.1",
 ]
 
+[project.scripts]
+casedesk = "casedesk.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.11.15,<0.12"]
 build-backend = "uv_build"

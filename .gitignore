@@ -18,3 +18,7 @@ node_modules/
 .next/
 
 .DS_Store
+
+# sample reports: downloaded from their publisher, see samples/manifest.json
+samples/*
+!samples/manifest.json
