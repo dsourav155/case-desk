@@ -13,7 +13,7 @@ import pytest
 
 from casedesk.db import repo
 from casedesk.db.pool import open_pool
-from casedesk.db.repo import NewDocument, Page, Repo, for_workspace
+from casedesk.db.repo import NewDocument, NewPassage, Page, Repo, for_workspace
 
 NOW = datetime.now(UTC)
 
@@ -68,6 +68,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_document": lambda repo: repo.get_document("doc-a"),
     "list_documents": lambda repo: repo.list_documents(),
     "get_page": lambda repo: repo.get_page("doc-a", 1),
+    "list_pages": lambda repo: repo.list_pages("doc-a"),
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
 }
@@ -83,8 +84,13 @@ async def b_reuses_a_document_id(b: Repo) -> None:
         await b.add_document(document("a", b"other"), PAGES)
 
 
+async def b_saves_passages_for_a_document_of_a(b: Repo) -> None:
+    assert not await b.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One")])
+
+
 WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "add_document": [b_adds_the_same_file, b_reuses_a_document_id],
+    "save_passages": [b_saves_passages_for_a_document_of_a],
 }
 
 
@@ -115,6 +121,7 @@ async def everything_of_a(db: psycopg.AsyncConnection) -> list[object]:
     for query in (
         "SELECT to_jsonb(d) FROM app.documents d WHERE workspace_id = 'a' ORDER BY id",
         "SELECT to_jsonb(p) FROM app.pages p WHERE document_id = 'doc-a' ORDER BY number",
+        "SELECT to_jsonb(p) FROM app.passages p WHERE document_id = 'doc-a' ORDER BY id",
         "SELECT to_jsonb(w) FROM app.workspaces w WHERE id = 'a'",
         "SELECT to_jsonb(a) FROM app.answers a WHERE workspace_id = 'a' ORDER BY id",
     ):
@@ -139,6 +146,10 @@ async def test_added_document_reads_back(db: psycopg.AsyncConnection) -> None:
     assert found == await a.find_document(document("a").sha256)
     assert await a.list_documents() == [found]
     assert [await a.get_page("doc-a", number) for number in (1, 2, 3)] == [*PAGES, None]
+
+
+async def test_pages_are_listed_in_order(db: psycopg.AsyncConnection) -> None:
+    assert await for_workspace(db, "a").list_pages("doc-a") == PAGES
 
 
 async def test_same_file_twice_adds_nothing(db: psycopg.AsyncConnection) -> None:

@@ -30,6 +30,16 @@ class Page:
 
 
 @dataclass(frozen=True, slots=True)
+class NewPassage:
+    id: str
+    ordinal: int
+    page: int  # where it starts
+    start_offset: int
+    end_offset: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class Document:
     id: str
     name: str
@@ -124,6 +134,56 @@ class Repo:
                 (self._workspace_id, document_id, number),
             )
             return await cursor.fetchone()
+
+    async def list_pages(self, document_id: str) -> list[Page]:
+        async with self._connection.cursor(row_factory=class_row(Page)) as cursor:
+            await cursor.execute(
+                "SELECT p.number, p.start_offset, p.text FROM app.pages p"
+                " JOIN app.documents d ON d.id = p.document_id"
+                " WHERE d.workspace_id = %s AND d.id = %s ORDER BY p.number",
+                (self._workspace_id, document_id),
+            )
+            return await cursor.fetchall()
+
+    async def save_passages(
+        self, document_id: str, attempt: int, passages: Sequence[NewPassage]
+    ) -> bool:
+        """Saves all passages and marks the document ready, or changes nothing.
+
+        False if the document was deleted meanwhile, or if this is no longer the latest attempt.
+        """
+        async with self._connection.transaction():
+            document = await self._connection.execute(
+                "UPDATE app.documents SET status = 'ready', lease_until = NULL"
+                " WHERE workspace_id = %s AND id = %s AND status = 'processing' AND attempts = %s",
+                (self._workspace_id, document_id, attempt),
+            )
+            if not document.rowcount:
+                return False
+            async with self._connection.cursor() as cursor:
+                await cursor.executemany(
+                    "INSERT INTO app.passages (id, workspace_id, document_id, ordinal, page,"
+                    " start_offset, end_offset, text, term_count)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0)",
+                    [
+                        (
+                            passage.id,
+                            self._workspace_id,
+                            document_id,
+                            passage.ordinal,
+                            passage.page,
+                            passage.start_offset,
+                            passage.end_offset,
+                            passage.text,
+                        )
+                        for passage in passages
+                    ],
+                )
+            await self._connection.execute(
+                "UPDATE app.workspaces SET content_version = content_version + 1 WHERE id = %s",
+                (self._workspace_id,),
+            )
+            return True
 
     async def get_answer(self, user_id: str, answer_id: str) -> Answer | None:
         """Only the person who asked can see an answer, and only until it expires."""
