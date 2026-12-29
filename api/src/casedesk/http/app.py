@@ -1,0 +1,172 @@
+"""The web app: one response shape, one log line per request, and health checks."""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Literal
+
+import psycopg
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from casedesk.config import Settings
+from casedesk.core.envelope import Envelope, failure, success
+from casedesk.core.errors import STATUS, AppError, Detail
+from casedesk.core.ids import new_id
+from casedesk.db.pool import open_pool
+from casedesk.intake.extract import FileRefused
+from casedesk.llm.client import ModelBusy, ModelError
+
+SCHEMA = "0004"  # the newest migration this code needs
+READY_SECONDS = 1
+MAX_DETAILS = 10
+_HEALTH = ("/health", "/ready")
+_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+
+log = logging.getLogger(__name__)
+
+
+def _request_id(request: Request) -> str:
+    id: str = request.state.request_id
+    return id
+
+
+type RequestId = Annotated[str, Depends(_request_id)]
+
+
+def _details(error: RequestValidationError) -> list[Detail]:
+    """Where the mistakes are. The values sent are left out."""
+    return [
+        Detail(field=".".join(map(str, mistake["loc"]))[:100], message=mistake["msg"])
+        for mistake in error.errors()[:MAX_DETAILS]
+    ]
+
+
+def _as_app_error(error: Exception) -> AppError:
+    match error:
+        case AppError():
+            return error
+        case FileRefused():
+            return AppError(error.code)
+        case ModelBusy():
+            return AppError("MODEL_BUSY")
+        case ModelError():
+            return AppError("MODEL_ERROR")
+        case psycopg.OperationalError():  # includes waiting too long for a connection
+            return AppError("UNAVAILABLE")
+        case RequestValidationError():
+            return AppError("VALIDATION_ERROR", details=_details(error))
+        case HTTPException(status_code=404 | 405):
+            return AppError("NOT_FOUND")
+        case HTTPException() if error.status_code < 500:
+            return AppError("VALIDATION_ERROR")
+    return AppError("INTERNAL_ERROR")
+
+
+async def _respond(request: Request, error: Exception) -> JSONResponse:
+    shown = _as_app_error(error)
+    request.state.failure = (shown.code, error)
+    return JSONResponse(
+        failure(shown, request.state.request_id).model_dump(),
+        STATUS[shown.code],
+        {"Retry-After": str(shown.retry_after)} if shown.retry_after is not None else None,
+    )
+
+
+class RequestLog:
+    """Gives each request an id, turns errors into responses, and writes the log line."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = time.perf_counter()
+        request = Request(scope)
+        request.state.request_id = id = new_id()
+        status: int | None = None
+
+        async def send_with_id(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                MutableHeaders(scope=message)["X-Request-Id"] = id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_id)
+        except Exception as error:  # noqa: BLE001  (every crash must end in the same envelope)
+            response = await _respond(request, error)
+            if status is None:  # otherwise it is too late, and the server cuts the response off
+                await response(scope, receive, send_with_id)
+        self._write(request, status, round((time.perf_counter() - started) * 1000))
+
+    @staticmethod
+    def _write(request: Request, status: int | None, duration_ms: int) -> None:
+        # The pattern, such as /v1/workspaces/{w}. The address itself may hold private text.
+        route = getattr(request.scope.get("route"), "path", "none")
+        code, error = getattr(request.state, "failure", (None, None))
+        if route in _HEALTH and code is None:
+            return
+        level = logging.INFO
+        if code is not None and STATUS[code] >= 500:
+            level = logging.ERROR if code == "INTERNAL_ERROR" else logging.WARNING
+        fields = {
+            "request_id": request.state.request_id,
+            "method": request.method if request.method in _METHODS else "OTHER",
+            "route": route,
+            "status": status,
+            "code": code,
+            "duration_ms": duration_ms,
+        }
+        log.log(level, "request", extra=fields, exc_info=error if level > logging.INFO else None)
+
+
+class Status(BaseModel):
+    status: Literal["ok"] = "ok"
+
+
+async def _health(request_id: RequestId) -> Envelope[Status]:
+    """The app is running."""
+    return success(Status(), request_id)
+
+
+async def _ready(request: Request, request_id: RequestId) -> Envelope[Status]:
+    """The database answers and has every table this version needs."""
+    try:
+        async with asyncio.timeout(READY_SECONDS), request.app.state.pool.connection() as db:
+            found = await (await db.execute("SELECT version_num FROM alembic_version")).fetchone()
+    except (psycopg.Error, TimeoutError) as error:
+        raise AppError("UNAVAILABLE") from error
+    # A newer database is fine: during a release it is updated before the app is.
+    if found is None or found[0] < SCHEMA:
+        raise AppError("UNAVAILABLE")
+    return success(Status(), request_id)
+
+
+def create_app(settings: Settings) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with open_pool(settings.database_url.get_secret_value()) as pool:
+            app.state.pool = pool
+            yield
+
+    app = FastAPI(
+        title="case-desk", lifespan=lifespan, openapi_url=None, redirect_slashes=False
+    )  # without openapi_url there are no /docs pages either
+    app.add_middleware(RequestLog)
+    # FastAPI answers these two itself unless told otherwise. RequestLog handles all the rest.
+    app.add_exception_handler(RequestValidationError, _respond)
+    app.add_exception_handler(HTTPException, _respond)
+    app.add_api_route("/health", _health)
+    app.add_api_route("/ready", _ready)
+    return app

@@ -202,6 +202,24 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
         return True
 
 
+def serve(settings: Settings, host: str, port: int) -> None:
+    import uvicorn
+
+    from casedesk.http.app import create_app
+
+    setup_logging(settings.log_level, sys.stdout)
+    uvicorn.run(
+        create_app(settings),
+        host=host,
+        port=port,
+        log_config=None,  # ours, which can't show private text
+        access_log=False,  # it would show whole addresses
+        server_header=False,
+        proxy_headers=False,
+        timeout_graceful_shutdown=20,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="casedesk", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -234,6 +252,9 @@ def main() -> None:
         command.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
     for command in (vectors, score, worst):
         command.add_argument("--vectors", type=Path, default=Path("eval/vectors.npz"))
+    web = commands.add_parser("serve", help="run the API")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
     try:
@@ -243,6 +264,9 @@ def main() -> None:
             report(args.file, args.vectors, args.set, args.results)
             return
         settings = load_settings(os.environ)
+        if args.command == "serve":
+            serve(settings, args.host, args.port)
+            return
         setup_logging("warning", sys.stderr)
         succeeded = asyncio.run(run(args, settings))
     except (Problem, BadGoldFile, NotMeasurable, ValidationError) as problem:

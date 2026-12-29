@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.3.11",
     "pydantic>=2.14.4",
     "pypdfium2>=5.16.1",
+    "uvicorn>=0.58.0",
 ]
 
 [project.scripts]
@@ -52,6 +53,7 @@ filterwarnings = ["error"]
 [dependency-groups]
 dev = [
     "bm25s>=0.3.18",
+    "httpx2>=2.18.3",
     "mypy>=2.5.0",
     "numpy>=2.6.0",
     "pypdf>=7.4.2",
