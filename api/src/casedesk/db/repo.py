@@ -51,7 +51,7 @@ class Passage:
 
 
 @dataclass(frozen=True, slots=True)
-class WordMatch(Passage):
+class Match(Passage):
     score: float
 
 
@@ -248,13 +248,13 @@ class Repo:
             )
             return await cursor.fetchall()
 
-    async def search_by_words(self, question: str, limit: int) -> list[WordMatch]:
+    async def search_by_words(self, question: str, limit: int) -> list[Match]:
         """The passages that share the most telling words with the question, best first.
 
         The formula is BM25, as in Lucene, with k1 = 1.2 and b = 0.75. How rare a word is and how
         long a passage usually is are worked out from this workspace's ready documents only.
         """
-        async with self._connection.cursor(row_factory=class_row(WordMatch)) as cursor:
+        async with self._connection.cursor(row_factory=class_row(Match)) as cursor:
             # Never prepared, for the same reason as the search by meaning.
             await cursor.execute(
                 "WITH searchable AS ("

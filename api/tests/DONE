@@ -27,3 +27,5 @@ tests/unit/test_p2_metrics.py
 tests/unit/test_p2_eval.py
 tests/integration/test_p2_vectors.py
 tests/integration/test_p3_words.py
+tests/unit/test_p3_fusion.py
+tests/integration/test_p3_search.py
