@@ -6,7 +6,9 @@ import hashlib
 import os
 import sys
 from collections.abc import AsyncIterator
+from itertools import batched
 from pathlib import Path
+from statistics import fmean
 from typing import Annotated
 
 from psycopg import AsyncConnection, OperationalError
@@ -14,10 +16,11 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from casedesk.config import Settings, load_settings
+from casedesk.core.metrics import Place, mean_interval
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
 from casedesk.db.workspaces import create_workspace, workspace_exists
-from casedesk.evals.gold import WANTED, BadGoldFile
+from casedesk.evals.gold import WANTED, BadGoldFile, Group, NotMeasurable, read_gold
 from casedesk.evals.label import Labeller, Reviewer, Source
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import FileInfo, Uploader
@@ -136,11 +139,62 @@ async def read_sources(pool: Pool, workspace_id: str) -> list[Source]:
         return [Source(d.sha256.hex(), d.name, await repo.list_pages(d.id)) for d in documents]
 
 
+def show_score(file: Path, vectors: Path, group: Group) -> None:
+    from casedesk.evals import meaning  # needs numpy, which the live app doesn't have
+
+    saved = meaning.load(vectors)
+    results = meaning.measure(read_gold(file), saved, group)
+    print(
+        f"Rank of the first passage with the answer ({saved.model}, {len(saved.places)} passages)"
+    )
+    for result in results:
+        ranks = ", ".join(str(rank or "-") for rank in result.ranks)
+        print(f"  {result.question.id}  {ranks:>5}  {result.question.question}")
+    for name, scores in (
+        ("Recall@5", [result.recall for result in results]),
+        ("nDCG@10", [result.ndcg for result in results]),
+    ):
+        low, high = mean_interval(scores)
+        print(f"{name:<9} {fmean(scores):.3f}  (95% interval {low:.3f} to {high:.3f})")
+
+
+async def save_vectors(
+    pool: Pool, embedder: Embedder, model: str, workspace_id: str, gold: Path, file: Path
+) -> None:
+    from casedesk.evals import meaning
+
+    async with pool.connection() as connection:
+        passages = await for_workspace(connection, workspace_id).list_vectors()
+    vectors = [passage.embedding for passage in passages if passage.embedding is not None]
+    if not passages or len(vectors) != len(passages):
+        raise Problem(f"workspace {workspace_id} has no documents, or passages without a vector")
+    questions = [question.question for question in read_gold(gold) if question.parts]
+    if not questions:
+        raise Problem(f"{gold} has no questions with an answer")
+    asked: list[list[float]] = []
+    for batch in batched(questions, 32, strict=False):
+        asked += (await embedder.embed(batch))[0]
+    places = [Place(p.sha256.hex(), p.start_offset, p.end_offset) for p in passages]
+    meaning.save(
+        file,
+        meaning.Vectors(model, places, vectors, dict(zip(questions, asked, strict=True))),
+    )
+    print(f"{file}: {len(places)} passages and {len(questions)} questions")
+
+
 async def run(args: argparse.Namespace, settings: Settings) -> bool:
     async with open_pool(settings.database_url.get_secret_value()) as pool:
         if args.command == "ingest":
             async with open_embedder(settings) as embedder:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
+        if args.command == "vectors":
+            if settings.embed_provider == "fake":
+                raise Problem("CASE_EMBED_PROVIDER is fake, so the numbers would mean nothing")
+            async with open_embedder(settings) as embedder:
+                await save_vectors(
+                    pool, embedder, settings.embed_model, args.workspace, args.file, args.vectors
+                )
+            return True
         if args.command in ("label", "review"):
             import readline  # noqa: F401  (lets the arrow keys work while typing)
 
@@ -178,15 +232,24 @@ def main() -> None:
     review = commands.add_parser("review", help="check drafted questions before they count")
     review.add_argument("--workspace", required=True, metavar="ID")
     review.add_argument("--drafts", type=Path, default=Path("eval/drafts.jsonl"))
-    for command in (label, review):
+    vectors = commands.add_parser("vectors", help="save the vectors that eval needs")
+    vectors.add_argument("--workspace", required=True, metavar="ID")
+    score = commands.add_parser("eval", help="measure search by meaning, from saved vectors")
+    score.add_argument("--set", choices=["tune", "final"], default="tune")
+    for command in (label, review, vectors, score):
         command.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
+    for command in (vectors, score):
+        command.add_argument("--vectors", type=Path, default=Path("eval/vectors.npz"))
     args = parser.parse_args()
 
     try:
+        if args.command == "eval":
+            show_score(args.file, args.vectors, args.set)
+            return
         settings = load_settings(os.environ)
         setup_logging("warning", sys.stderr)
         succeeded = asyncio.run(run(args, settings))
-    except (Problem, BadGoldFile, ValidationError) as problem:
+    except (Problem, BadGoldFile, NotMeasurable, ValidationError) as problem:
         sys.exit(str(problem))
     except OperationalError as error:
         sys.exit(f"the database could not be used ({type(error).__name__})")

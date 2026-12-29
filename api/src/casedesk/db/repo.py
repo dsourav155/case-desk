@@ -51,6 +51,14 @@ class Passage:
 
 
 @dataclass(frozen=True, slots=True)
+class PassageVector:
+    sha256: bytes  # of the document
+    start_offset: int
+    end_offset: int
+    embedding: list[float] | None
+
+
+@dataclass(frozen=True, slots=True)
 class Document:
     id: str
     name: str
@@ -222,6 +230,19 @@ class Repo:
                 ") nearest ORDER BY distance, id",
                 {"vector": str(list(vector)), "workspace": self._workspace_id, "limit": limit},
                 prepare=False,
+            )
+            return await cursor.fetchall()
+
+    async def list_vectors(self) -> list[PassageVector]:
+        """Every passage of the ready documents, in reading order."""
+        async with self._connection.cursor(row_factory=class_row(PassageVector)) as cursor:
+            await cursor.execute(
+                "SELECT d.sha256, p.start_offset, p.end_offset, p.embedding::real[] AS embedding"
+                " FROM app.passages p"
+                " JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                " WHERE p.workspace_id = %s AND d.status = 'ready'"
+                " ORDER BY d.sha256, p.ordinal",
+                (self._workspace_id,),
             )
             return await cursor.fetchall()
 

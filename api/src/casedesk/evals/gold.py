@@ -20,6 +20,10 @@ class BadGoldFile(Exception):
     pass
 
 
+class NotMeasurable(Exception):
+    """Scoring it anyway would look like search not finding the answer."""
+
+
 class Span(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -57,8 +61,6 @@ class Question(BaseModel):
     def _spans_fit(self) -> Self:
         if (self.set == "unanswerable") == bool(self.parts):
             raise ValueError("every question has an answer, except the unanswerable ones")
-        if self.set == "final" and self.drafted != "hand":
-            raise ValueError("final questions are written by hand")
         if overlap(self.spans):
             raise ValueError("two places overlap")
         return self

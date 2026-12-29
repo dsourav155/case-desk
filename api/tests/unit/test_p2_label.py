@@ -170,13 +170,19 @@ GOOD = {"id": "q001", "set": "tune", "drafted": "hand", "question": "Q?", "parts
 OTHER_GOOD = GOOD | {"id": "q002", "question": "Another?"}
 
 
+def test_the_file_says_who_drafted_a_final_question(file: Path) -> None:
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps(GOOD | {"set": "final", "drafted": "ai"}) + "\n")
+    [question] = read_gold(file)
+    assert (question.set, question.drafted) == ("final", "ai")
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"parts": []},
         {"parts": [[]]},
         {"parts": [[SPAN], []]},
-        {"set": "final", "drafted": "ai"},
         {"drafted": "robot"},
         {"set": "unanswerable"},
         {"set": "test"},

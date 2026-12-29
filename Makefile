@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check audit db-up db-down migrate
+.PHONY: help setup lint typecheck test check audit eval db-up db-down migrate
 UV := uv --directory api
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
 
@@ -34,6 +34,9 @@ test-p%: ## Tests for one part, e.g. make test-p0
 
 check: ## Everything that must pass before a commit (needs make db-up)
 	@./scripts/check.sh
+
+eval: ## How good search is on the tuning questions (needs no account or database)
+	uv run --project api --frozen casedesk eval
 
 audit: ## Known vulnerabilities in dependencies, and secrets anywhere in the git history
 	@list=$$(mktemp) && trap 'rm -f "$$list"' EXIT && \

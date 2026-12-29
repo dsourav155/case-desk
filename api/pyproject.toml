@@ -52,6 +52,7 @@ filterwarnings = ["error"]
 [dependency-groups]
 dev = [
     "mypy>=2.5.0",
+    "numpy>=2.6.0",
     "pypdf>=7.4.2",
     "pytest>=9.2.0",
     "ruff>=0.17.8",

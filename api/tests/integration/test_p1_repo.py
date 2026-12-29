@@ -69,6 +69,12 @@ async def search(repo: Repo) -> object:
     return await repo.search_by_meaning(vector, 50)
 
 
+async def list_vectors(repo: Repo) -> object:
+    """Also makes a's document ready first."""
+    await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One", [1.0] * 1024)])
+    return await repo.list_vectors()
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -77,6 +83,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_page": lambda repo: repo.get_page("doc-a", 1),
     "list_pages": lambda repo: repo.list_pages("doc-a"),
     "search_by_meaning": search,
+    "list_vectors": list_vectors,
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
 }

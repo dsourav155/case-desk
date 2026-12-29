@@ -24,3 +24,5 @@ tests/unit/test_p2_label.py
 tests/integration/test_p2_label.py
 tests/unit/test_p2_review.py
 tests/unit/test_p2_metrics.py
+tests/unit/test_p2_eval.py
+tests/integration/test_p2_vectors.py
