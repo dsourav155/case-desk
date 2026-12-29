@@ -167,3 +167,33 @@ happened, and why the two differ. The prediction is written before the run.
 - **Why they differ:** Recall@5 was exactly as predicted. nDCG@10 rose about twice as much as expected: the answer moved up in 12 of the 30 questions and down in none, so the gain was small but steady, which also makes the interval narrow.
 - **What it cost:** ten searches for exact codes, such as `N191SF` or `14 CFR 135.617`, counting the top 5 passages that contain the code. Word search alone: 39. Merged before: 25, after: 22. Meaning alone: 15. The tuning questions are full sentences, so they don't show this. Someone who searches for a code is served worse by either merge than by words alone.
 - **What this does not show:** that merging beats meaning alone. Meaning alone still finds more answers in the top 5, though neither difference is clear. The weight was chosen after looking at these same questions, so the final questions have to confirm it.
+
+### 2026-12-30 · Final search numbers
+
+- **Question:** how good is the chosen search on questions that played no part in choosing it?
+- **The search, fixed before this run:** BM25 and meaning (bge-m3, title in front of each passage) merged by place, with meaning counting double. No setting changes after this run.
+- **Setup:** the 30 final questions, scored once: `casedesk eval --set final`. 1,349 passages from three reports.
+- **About the questions:** all 70 questions were drafted by AI. A script matched every quote to the source text. The owner reviewed the 30 final ones, and spot-checked 2 of the 30 tuning ones. AI-drafted questions may be easier or harder to search for than real ones.
+- **Prediction:** a little lower than on the tuning questions, because two settings were chosen on those.
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | BM25 | 45% | 0.38 |
+  | Meaning alone | 80% | 0.56 |
+  | Both merged | 73% | 0.62 |
+
+  Merged should again be ahead on nDCG@10 and behind on Recall@5, with both intervals for the difference including zero.
+- **Result:** (95% intervals in brackets)
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | Built-in ranking | 30.0% (13.3 to 46.7) | 0.323 (0.191 to 0.467) |
+  | BM25 | 73.3% (56.7 to 86.7) | 0.644 (0.519 to 0.766) |
+  | Meaning alone | 83.3% (70.0 to 96.7) | 0.684 (0.558 to 0.799) |
+  | **Both merged** | **93.3% (83.3 to 100)** | **0.786 (0.670 to 0.888)** |
+  | Gain of merging over meaning | +10.0 points (0.0 to +20.0) | +0.102 (+0.036 to +0.169) |
+
+  The answer was in the top 5 for 28 of 30 questions. The two misses came at 11 and 14. Ranks for every question are in `eval/results/final.csv`. On the tuning questions, the app itself gave the same top 10 as this evaluation for all 30.
+- **Why they differ:** every number was higher than predicted, word search most of all (73% against 45%). These questions are of another kind: many ask for one fact, such as a number of hours or a time, and share more words with the report than the tuning questions do. With a stronger word list, merging helped more than before.
+- **What this shows:** merging ranks better than meaning alone: the interval for nDCG@10 stays above zero. For Recall@5 it reaches zero, so that gain is likely but not certain.
+- **What this does not show:** that search improved from 80% to 93%. Those are different questions, and these are easier. It also says nothing about other kinds of documents: there are 30 questions about three aviation reports.
