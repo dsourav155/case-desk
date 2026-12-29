@@ -255,6 +255,7 @@ def main() -> None:
     web = commands.add_parser("serve", help="run the API")
     web.add_argument("--host", default="127.0.0.1")
     web.add_argument("--port", type=int, default=8000)
+    commands.add_parser("openapi", help="print the API description")
     args = parser.parse_args()
 
     try:
@@ -262,6 +263,11 @@ def main() -> None:
             from casedesk.evals.compare import report  # needs numpy
 
             report(args.file, args.vectors, args.set, args.results)
+            return
+        if args.command == "openapi":
+            from casedesk.http.app import description
+
+            print(description(), end="")
             return
         settings = load_settings(os.environ)
         if args.command == "serve":

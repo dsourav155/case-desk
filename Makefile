@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check audit eval api tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test check audit eval api openapi tokens db-up db-down migrate
 UV := uv --directory api
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
 
@@ -28,6 +28,9 @@ migrate: ## Bring the local database up to date
 
 api: ## Run the API on port 8000 (needs .env, make db-up and make migrate)
 	uv run --project api --frozen --env-file .env casedesk serve
+
+openapi: ## Save the API description to api/openapi.json (run it after changing a route)
+	@$(UV) run --frozen casedesk openapi > api/openapi.json.new && mv api/openapi.json.new api/openapi.json
 
 tokens: ## Stand-in for sign-in, to try the API by hand (this computer only)
 	$(UV) run --frozen python tests/key_server.py

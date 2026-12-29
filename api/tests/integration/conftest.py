@@ -1,9 +1,11 @@
 """Gives each test worker its own database, copied from a migrated template."""
 
 import hashlib
+import json
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -11,6 +13,8 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+from casedesk.http import app as web
 
 API = Path(__file__).parents[2]
 ADMIN_URL = os.environ.get(
@@ -86,3 +90,34 @@ def connect(address: Callable[[str], str]) -> Iterator[Connect]:
     yield _connect
     for connection in opened:
         connection.close()
+
+
+@pytest.fixture(scope="session")
+def described() -> dict[tuple[str, str], str]:
+    """The replies the API description promises for each route, as text."""
+    return {
+        (method.upper(), path): json.dumps(operation["responses"])
+        for path, methods in json.loads(web.description())["paths"].items()
+        for method, operation in methods.items()
+    }
+
+
+@pytest.fixture(autouse=True)
+def every_error_is_described(
+    described: dict[tuple[str, str], str], monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Whatever else a test checks: an error that a route gives must be in the description."""
+    respond = web._respond
+    missing = set()
+
+    async def noting(request: Any, error: Exception) -> Any:
+        reply = await respond(request, error)
+        route = request.method, getattr(request.scope.get("route"), "path", "")
+        code = request.state.failure[0]
+        if route in described and f'"{code}"' not in described[route]:
+            missing.add((*route, code))
+        return reply
+
+    monkeypatch.setattr(web, "_respond", noting)
+    yield
+    assert not missing

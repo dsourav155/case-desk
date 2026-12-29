@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
@@ -14,13 +14,14 @@ from casedesk.core.errors import AppError, Detail
 from casedesk.core.ids import is_id
 from casedesk.db.repo import Document, Repo, for_workspace
 from casedesk.http.access import Access, Allow
+from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.request import RequestId
 from casedesk.intake.upload import FileInfo
 
 UPLOADS_AT_ONCE = 2  # each holds a whole file in memory
 UPLOAD_SECONDS = 120
 
-router = APIRouter(prefix="/v1/workspaces/{workspace_id}/documents")
+router = APIRouter(prefix="/v1/workspaces/{workspace_id}/documents", tags=["documents"])
 
 type Reader = Annotated[Access, Depends(Allow("view"))]
 
@@ -34,7 +35,7 @@ class DocumentView(BaseModel):
     mime: str
     page_count: int
     char_count: int
-    status: str
+    status: Literal["processing", "ready", "failed"]
     error_code: str | None
     created_at: datetime
 
@@ -92,7 +93,33 @@ def _file_info(name: str, source_url: str | None) -> FileInfo:
         ) from None
 
 
-@router.post("", status_code=202, responses={200: {"model": Envelope[DocumentView]}})
+@router.post(
+    "",
+    status_code=202,
+    summary="Upload a document",
+    response_description="Saved, and being made searchable",
+    responses={
+        200: {"model": Envelope[DocumentView], "description": "This workspace has the file already"}
+    }
+    | errors(
+        *IN_WORKSPACE,
+        "FORBIDDEN",
+        "PAYLOAD_TOO_LARGE",
+        "UNSUPPORTED_FILE",
+        "ENCRYPTED_FILE",
+        "DAMAGED_FILE",
+        "NO_TEXT",
+        "TOO_MANY_PAGES",
+    ),
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
+)
 async def upload(
     request: Request,
     response: Response,
@@ -101,10 +128,7 @@ async def upload(
     x_file_name: Annotated[str, Header(max_length=2000)],
     x_source_url: Annotated[str | None, Header()] = None,
 ) -> Envelope[DocumentView]:
-    """Send the file itself as the body, and its name, percent-encoded, in X-File-Name.
-
-    202: saved, and being made searchable. 200: this workspace already has the file.
-    """
+    """Send the file itself as the body, and its name, percent-encoded, in X-File-Name."""
     # Not a form: forms put larger files on disk. Not in the address: names are private.
     info = _file_info(x_file_name, x_source_url)
     request.state.large_body = True  # the uploader stops at its own limit
@@ -139,7 +163,7 @@ def _read_cursor(cursor: str) -> tuple[datetime, str]:
     return when, id
 
 
-@router.get("")
+@router.get("", summary="List documents", responses=errors(*IN_WORKSPACE))
 async def list_all(
     request: Request,
     access: Reader,
@@ -165,7 +189,7 @@ async def _find(repo: Repo, document_id: str) -> Document:
     return document
 
 
-@router.get("/{document_id}")
+@router.get("/{document_id}", summary="Get a document", responses=errors(*IN_WORKSPACE))
 async def get_one(
     request: Request, access: Reader, request_id: RequestId, document_id: str
 ) -> Envelope[DocumentView]:
@@ -175,7 +199,7 @@ async def get_one(
     return success(DocumentView.model_validate(document), request_id)
 
 
-@router.get("/{document_id}/pages/{number}")
+@router.get("/{document_id}/pages/{number}", summary="Get a page", responses=errors(*IN_WORKSPACE))
 async def get_page(
     request: Request, access: Reader, request_id: RequestId, document_id: str, number: int
 ) -> Envelope[PageView]:

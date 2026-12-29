@@ -1,0 +1,114 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import iter_route_contexts
+
+from casedesk.config import load_settings
+from casedesk.core.errors import STATUS
+from casedesk.http.access import ALLOWED, Allow
+from casedesk.http.app import create_app, description
+
+SAVED = Path(__file__).parents[2] / "openapi.json"
+API = json.loads(description())
+OPERATIONS = [
+    pytest.param(path, method, operation, id=f"{method} {path}")
+    for path, methods in API["paths"].items()
+    for method, operation in methods.items()
+]
+
+
+def codes(operation: dict[str, Any]) -> set[str]:
+    return {
+        code
+        for reply in operation["responses"].values()
+        for code in reply["content"]["application/json"].get("examples", {})
+    }
+
+
+def test_the_saved_description_is_up_to_date() -> None:
+    assert SAVED.read_text() == description(), "run `make openapi`"
+
+
+@pytest.mark.parametrize(("path", "method", "operation"), OPERATIONS)
+def test_errors_have_their_status_shape_and_example(
+    path: str, method: str, operation: dict[str, Any]
+) -> None:
+    for status, reply in operation["responses"].items():
+        content = reply["content"]["application/json"]
+        name = content["schema"]["$ref"].rpartition("/")[2]
+        if status < "400":
+            assert name.startswith("Envelope_")
+            continue
+        assert name == "Failure"
+        assert content["examples"]
+        for code, example in content["examples"].items():
+            assert str(STATUS[code]) == status
+            assert example["value"]["error"]["code"] == code
+            assert code in reply["description"]
+        assert ("Retry-After" in reply.get("headers", {})) == (status in {"429", "503"})
+    assert "INTERNAL_ERROR" in codes(operation)
+
+
+def _dependencies(dependant: Dependant) -> list[Any]:
+    found = [dependant.call]
+    for inner in dependant.dependencies:
+        found += _dependencies(inner)
+    return found
+
+
+def test_errors_follow_from_what_a_route_asks_for() -> None:
+    app = create_app(load_settings({"DATABASE_URL": "postgresql://not-used"}))
+    seen = 0
+    for route in iter_route_contexts(app.routes):
+        assert route.path
+        assert route.methods
+        operation = API["paths"][route.path][next(iter(route.methods)).lower()]
+        needed = {"INTERNAL_ERROR"}
+        if route.path.startswith("/v1/"):
+            needed |= {"UNAUTHENTICATED", "RATE_LIMITED", "UNAVAILABLE"}
+            assert operation["security"] == [{"HTTPBearer": []}]
+        if operation.get("parameters") or "requestBody" in operation:
+            needed.add("VALIDATION_ERROR")
+        if "requestBody" in operation:
+            needed.add("PAYLOAD_TOO_LARGE")
+        documented = codes(operation)
+        assert needed <= documented, route.path
+        actions = [d.action for d in _dependencies(route.dependant) if isinstance(d, Allow)]
+        refused = any(action not in ALLOWED[role] for action in actions for role in ALLOWED)
+        assert ("FORBIDDEN" in documented) == refused, route.path
+        assert ("NOT_FOUND" in documented) == bool(actions), route.path
+        seen += 1
+    assert seen == len(OPERATIONS) == 9
+
+
+def test_names_for_generated_clients() -> None:
+    names = [
+        operation["operationId"] for path in API["paths"].values() for operation in path.values()
+    ]
+    assert names == [
+        "health_live",
+        "health_ready",
+        "workspaces_list_mine",
+        "workspaces_get_one",
+        "documents_upload",
+        "documents_list_all",
+        "documents_get_one",
+        "documents_get_page",
+        "search_passages",
+    ]
+
+
+def test_an_upload_is_described_as_a_file() -> None:
+    upload = API["paths"]["/v1/workspaces/{workspace_id}/documents"]["post"]
+    assert list(upload["requestBody"]["content"]) == ["application/octet-stream"]
+    assert {"200", "202"} <= set(upload["responses"])
+
+
+def test_nothing_about_this_computer_or_the_framework_leaks_in() -> None:
+    text = description()
+    assert "HTTPValidationError" not in text
+    assert "not-used" not in text
+    assert "localhost" not in text

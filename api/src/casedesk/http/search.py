@@ -9,11 +9,12 @@ from casedesk.core.envelope import Envelope, success
 from casedesk.db.repo import for_workspace
 from casedesk.db.search import search
 from casedesk.http.access import Access, Allow
+from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
 from casedesk.http.request import RequestId
 from casedesk.intake.read import clean
 
-router = APIRouter(prefix="/v1/workspaces/{workspace_id}/search")
+router = APIRouter(prefix="/v1/workspaces/{workspace_id}/search", tags=["search"])
 
 
 def _tidy(text: str) -> str:
@@ -51,8 +52,10 @@ class SearchResults(BaseModel):
     degraded: bool
 
 
-@router.post("")
-async def search_passages(
+@router.post(
+    "", summary="Search the documents", responses=errors(*IN_WORKSPACE, "PAYLOAD_TOO_LARGE")
+)
+async def passages(
     request: Request,
     access: Annotated[Access, Depends(Allow("search"))],
     request_id: RequestId,
@@ -70,7 +73,7 @@ async def search_passages(
         repo = for_workspace(connection, access.workspace.id)
         found = await repo.get_documents(list({p.document_id for p in results.passages}))
     documents = {document.id: document for document in found}
-    passages = [
+    views = [
         PassageView(
             passage_id=passage.id,
             document_id=document.id,
@@ -86,4 +89,4 @@ async def search_passages(
         # Not there: deleted since the search.
         if (document := documents.get(passage.document_id))
     ]
-    return success(SearchResults(passages=passages, degraded=results.degraded), request_id)
+    return success(SearchResults(passages=views, degraded=results.degraded), request_id)

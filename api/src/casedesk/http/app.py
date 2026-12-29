@@ -1,6 +1,7 @@
 """The web app: one response shape, one log line per request, and health checks."""
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -19,12 +20,13 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from casedesk.config import Settings
+from casedesk.config import Settings, load_settings
 from casedesk.core.envelope import Envelope, failure, success
 from casedesk.core.errors import STATUS, AppError, Detail
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.http.auth import TokenChecker
+from casedesk.http.describe import errors, operation_id
 from casedesk.http.documents import UPLOADS_AT_ONCE
 from casedesk.http.documents import router as documents
 from casedesk.http.limits import RateLimit
@@ -37,7 +39,7 @@ from casedesk.intake.worker import Worker
 from casedesk.llm.client import ModelBusy, ModelError
 from casedesk.llm.embed import open_embedder
 
-__all__ = ["SCHEMA", "RequestId", "create_app"]
+__all__ = ["SCHEMA", "RequestId", "create_app", "description"]
 
 SCHEMA = "0004"  # the newest migration this code needs
 READY_SECONDS = 1
@@ -216,6 +218,9 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = FastAPI(
         title="case-desk",
+        description="Search a workspace's documents. Every reply has the same shape, and every"
+        " `/v1` route needs a token from the web app.",
+        generate_unique_id_function=operation_id,
         lifespan=lifespan,
         openapi_url=None,
         redirect_slashes=False,
@@ -232,9 +237,29 @@ def create_app(settings: Settings) -> FastAPI:
     # FastAPI answers these two itself unless told otherwise. RequestLog handles all the rest.
     app.add_exception_handler(RequestValidationError, _respond)
     app.add_exception_handler(HTTPException, _respond)
-    app.add_api_route("/health", _health)
-    app.add_api_route("/ready", _ready)
+    app.add_api_route(
+        "/health",
+        _health,
+        name="live",
+        tags=["health"],
+        summary="Is the app running?",
+        responses=errors(),
+    )
+    app.add_api_route(
+        "/ready",
+        _ready,
+        name="ready",
+        tags=["health"],
+        summary="Can the app do its work?",
+        responses=errors("UNAVAILABLE"),
+    )
     app.include_router(workspaces)
     app.include_router(documents)
     app.include_router(search)
     return app
+
+
+def description() -> str:
+    """The API description, as saved in openapi.json. Describing needs no database."""
+    app = create_app(load_settings({"DATABASE_URL": "postgresql://not-used"}))
+    return json.dumps(app.openapi(), indent=2, ensure_ascii=False) + "\n"
