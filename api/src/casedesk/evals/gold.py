@@ -45,7 +45,7 @@ class Question(BaseModel):
 
     id: str = Field(pattern=r"^q\d{3}$")
     set: Group
-    drafted: Literal["hand", "ai"]  # drafts by AI were each checked by a person
+    drafted: Literal["hand", "ai"]  # who wrote the question
     question: str = Field(pattern=r"\S")
     parts: list[Annotated[list[Span], Field(min_length=1)]]
 
