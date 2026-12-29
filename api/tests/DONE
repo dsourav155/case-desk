@@ -33,3 +33,5 @@ tests/unit/test_p3_compare.py
 tests/unit/test_p3_causes.py
 tests/unit/test_p4_errors.py
 tests/integration/test_p4_app.py
+tests/unit/test_p4_tokens.py
+tests/integration/test_p4_auth.py

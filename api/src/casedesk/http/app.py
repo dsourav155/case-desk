@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
+import httpx2
 import psycopg
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +22,7 @@ from casedesk.core.envelope import Envelope, failure, success
 from casedesk.core.errors import STATUS, AppError, Detail
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
+from casedesk.http.auth import TokenChecker
 from casedesk.intake.extract import FileRefused
 from casedesk.llm.client import ModelBusy, ModelError
 
@@ -73,11 +75,13 @@ def _as_app_error(error: Exception) -> AppError:
 async def _respond(request: Request, error: Exception) -> JSONResponse:
     shown = _as_app_error(error)
     request.state.failure = (shown.code, error)
-    return JSONResponse(
-        failure(shown, request.state.request_id).model_dump(),
-        STATUS[shown.code],
-        {"Retry-After": str(shown.retry_after)} if shown.retry_after is not None else None,
-    )
+    headers = {}
+    if shown.retry_after is not None:
+        headers["Retry-After"] = str(shown.retry_after)
+    if shown.code == "UNAUTHENTICATED":
+        headers["WWW-Authenticate"] = "Bearer"
+    body = failure(shown, request.state.request_id).model_dump()
+    return JSONResponse(body, STATUS[shown.code], headers)
 
 
 class RequestLog:
@@ -126,6 +130,7 @@ class RequestLog:
             "route": route,
             "status": status,
             "code": code,
+            "user_id": getattr(request.state, "user_id", None),
             "duration_ms": duration_ms,
         }
         log.log(level, "request", extra=fields, exc_info=error if level > logging.INFO else None)
@@ -156,8 +161,12 @@ async def _ready(request: Request, request_id: RequestId) -> Envelope[Status]:
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with open_pool(settings.database_url.get_secret_value()) as pool:
+        async with (
+            open_pool(settings.database_url.get_secret_value()) as pool,
+            httpx2.AsyncClient(timeout=5) as client,
+        ):
             app.state.pool = pool
+            app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
             yield
 
     app = FastAPI(

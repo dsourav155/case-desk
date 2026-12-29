@@ -6,9 +6,11 @@ requires-python = "==3.13.*"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.169.0",
+    "httpx2>=2.18.3",
     "openai>=3.76.1",
     "psycopg[binary,pool]>=3.3.11",
     "pydantic>=2.14.4",
+    "pyjwt[crypto]>=2.15.1",
     "pypdfium2>=5.16.1",
     "uvicorn>=0.58.0",
 ]
@@ -47,13 +49,13 @@ script_location = "%(here)s/migrations"
 strict = true
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
+pythonpath = ["."] # lets tests share tests/key_server.py
 anyio_mode = "auto"
 filterwarnings = ["error"]
 
 [dependency-groups]
 dev = [
     "bm25s>=0.3.18",
-    "httpx2>=2.18.3",
     "mypy>=2.5.0",
     "numpy>=2.6.0",
     "pypdf>=7.4.2",
