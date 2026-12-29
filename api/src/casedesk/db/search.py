@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from casedesk.core.fusion import merge
+from casedesk.core.fusion import merge_searches
 from casedesk.db.repo import Match, Passage, for_workspace
 from casedesk.llm.client import Embedder, ModelError
 
@@ -46,6 +46,6 @@ async def search(
         by_words = await repo.search_by_words(question, FROM_EACH)
         by_meaning = await repo.search_by_meaning(vector, FROM_EACH) if vector else []
     found: dict[str, Passage] = {passage.id: passage for passage in [*by_words, *by_meaning]}
-    merged = merge([passage.id for passage in by_words], [passage.id for passage in by_meaning])
+    merged = merge_searches([p.id for p in by_words], [p.id for p in by_meaning])
     passages = [Match(**{**asdict(found[id]), "score": score}) for id, score in merged[:limit]]
     return Results(passages, degraded=vector is None)

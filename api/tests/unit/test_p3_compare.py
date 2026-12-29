@@ -36,7 +36,7 @@ QUESTIONS = [
 ]
 LISTS = {
     "built-in": {"First?": [], "Last?": [1], "Final?": [2]},
-    "words": {"First?": [2, 0], "Last?": [3, 2], "Final?": [2]},
+    "words": {"First?": [2, 0], "Last?": [3], "Final?": [2]},
 }
 
 
@@ -49,10 +49,9 @@ def test_ranks_of_every_search() -> None:
     assert ranks["built-in"] == [[None], [None, 1]]
     assert ranks["words"] == [[2], [1, None]]
     assert ranks["meaning"] == [[1], [4, 2]]
-    # First?  0: 1/61 + 1/62 = 0.0325    2: 1/63 + 1/61 = 0.0323    1: 1/62    3: 1/64
-    # Last?   3: 1/64 + 1/61 = 0.0320    2: 1/63 + 1/62 = 0.0320 (a little less)
-    #         0: 1/61 = 0.0164           1: 1/62 = 0.0161
-    assert ranks["both"] == [[1], [1, 4]]
+    # First?  0: 2/61 + 1/62 = 0.0489    2: 2/63 + 1/61 = 0.0481    1: 2/62    3: 2/64
+    # Last?   3: 2/64 + 1/61 = 0.0476    0: 2/61 = 0.0328    1: 2/62    2: 2/63
+    assert ranks["both"] == [[1], [1, 3]]
 
 
 def test_a_missing_list_is_not_scored_as_nothing_found() -> None:
@@ -73,10 +72,10 @@ def test_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert found["words"] == "0.750"
     assert found["meaning"] == found["both"] == "1.000"
     # nDCG. meaning: 1 and (0.63093 + 0.43068) / 1.63093 = 0.65092, so 0.825 on average.
-    #       both:    1 and (1 + 0.43068) / 1.63093 = 0.87721, so 0.939. That is 0.113 more.
-    assert "both - meaning +0.000 (+0.000 to +0.000) +0.113 (+0.000 to +0.226)" in lines
+    #       both:    1 and (1 + 0.5) / 1.63093 = 0.91972, so 0.960. That is 0.134 more.
+    assert "both - meaning +0.000 (+0.000 to +0.000) +0.134 (+0.000 to +0.269)" in lines
     # One line per question, so that two runs can be compared.
     assert (folder / "tune.csv").read_text() == (
-        "id,built-in,words,meaning,both,question\nq001,-,2,1,1,First?\nq002,- 1,1 -,4 2,1 4,Last?\n"
+        "id,built-in,words,meaning,both,question\nq001,-,2,1,1,First?\nq002,- 1,1 -,4 2,1 3,Last?\n"
     )
     assert not (folder / "final.csv").exists()

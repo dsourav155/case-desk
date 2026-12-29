@@ -14,7 +14,7 @@ from typing import Literal, get_args
 
 import numpy as np
 
-from casedesk.core.fusion import merge
+from casedesk.core.fusion import merge_searches
 from casedesk.core.metrics import Place, mean_interval, ndcg, part_ranks, recall
 from casedesk.evals.gold import Group, NotMeasurable, Question, read_gold
 
@@ -97,13 +97,14 @@ def _nearest(vectors: Vectors, question: str, limit: int) -> list[int]:
     return numbers
 
 
-def _found(vectors: Vectors, question: str, search: Search) -> list[int]:
+def found(vectors: Vectors, question: str, search: Search) -> list[int]:
     if search == "meaning":
         return _nearest(vectors, question, SHOWN)
     if search == "both":
         # As text of equal length, the numbers keep their order when scores are equal.
-        lists = (_found(vectors, question, "words"), _found(vectors, question, "meaning"))
-        return [int(id) for id, _ in merge(*([f"{n:09}" for n in found] for found in lists))]
+        words = [f"{number:09}" for number in found(vectors, question, "words")]
+        meaning = [f"{number:09}" for number in found(vectors, question, "meaning")]
+        return [int(id) for id, _ in merge_searches(words, meaning)]
     return list(vectors.lists[search][question])
 
 
@@ -124,7 +125,7 @@ def measure(
             raise NotMeasurable(f"{question.id} is about a document that has no saved vectors")
         parts = [[Place(s.document_sha, s.start, s.end) for s in part] for part in question.parts]
         ranks = part_ranks(
-            parts, [vectors.places[number] for number in _found(vectors, question.question, search)]
+            parts, [vectors.places[number] for number in found(vectors, question.question, search)]
         )
         results.append(Result(question, ranks, recall(ranks, 5), ndcg(ranks, 10)))
     return results

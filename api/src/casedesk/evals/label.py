@@ -41,7 +41,7 @@ def _number(typed: str, highest: int) -> int | None:
     return number if 1 <= number <= highest else None
 
 
-class _Desk:
+class Desk:
     """What both ways of labelling share: finding pages and marking places."""
 
     def __init__(
@@ -181,7 +181,7 @@ class _Desk:
         return Span(document_sha=source.sha256, start=start, end=start + len(text), text=text)
 
 
-class Labeller(_Desk):
+class Labeller(Desk):
     """The person writes the questions."""
 
     def __init__(
@@ -205,7 +205,7 @@ class Labeller(_Desk):
         return bool(text)
 
 
-class Reviewer(_Desk):
+class Reviewer(Desk):
     """The person checks drafted questions one by one. Decided ones leave the drafts file."""
 
     def __init__(

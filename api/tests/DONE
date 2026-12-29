@@ -30,3 +30,4 @@ tests/integration/test_p3_words.py
 tests/unit/test_p3_fusion.py
 tests/integration/test_p3_search.py
 tests/unit/test_p3_compare.py
+tests/unit/test_p3_causes.py

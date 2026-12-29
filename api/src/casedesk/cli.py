@@ -179,11 +179,16 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
                     pool, embedder, settings.embed_model, args.workspace, args.file, args.vectors
                 )
             return True
-        if args.command in ("label", "review"):
+        if args.command in ("label", "review", "worst"):
             import readline  # noqa: F401  (lets the arrow keys work while typing)
 
             sources = await read_sources(pool, args.workspace)
-            if args.command == "label":
+            if args.command == "worst":
+                from casedesk.evals import causes, compare  # need numpy
+
+                misses = causes.worst(read_gold(args.file), compare.load(args.vectors), args.count)
+                causes.Sorter(sources, misses, args.causes).run()
+            elif args.command == "label":
                 Labeller(sources, args.file, args.set).run()
             else:
                 Reviewer(sources, args.file, args.drafts).run()
@@ -221,9 +226,13 @@ def main() -> None:
     score = commands.add_parser("eval", help="compare ways of searching, from the saved file")
     score.add_argument("--results", type=Path, default=Path("eval/results"))
     score.add_argument("--set", choices=["tune", "final"], default="tune")
-    for command in (label, review, vectors, score):
+    worst = commands.add_parser("worst", help="read the worst results and note why")
+    worst.add_argument("--workspace", required=True, metavar="ID")
+    worst.add_argument("--count", type=int, default=20)
+    worst.add_argument("--causes", type=Path, default=Path("eval/results/causes.csv"))
+    for command in (label, review, vectors, score, worst):
         command.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
-    for command in (vectors, score):
+    for command in (vectors, score, worst):
         command.add_argument("--vectors", type=Path, default=Path("eval/vectors.npz"))
     args = parser.parse_args()
 

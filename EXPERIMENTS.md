@@ -145,3 +145,25 @@ happened, and why the two differ. The prediction is written before the run.
 - **New question:** with titles, meaning alone finds more answers in the top 5 than the merged search (86.7% against 73.3%), while the merged search has a slightly higher nDCG@10. Neither difference is clear: merged minus meaning is -13.3 points (-30.0 to 0.0) and +0.024 (-0.110 to +0.154).
 - **What this does not show:** that titles help every document. These three have descriptive titles; a file called `scan1.pdf` gives the model nothing. Three ideas tried on the same 30 questions also give luck more chances, so the final questions have to confirm it.
 - **Note:** loading the documents again moved the built-in ranking from 23.3% to 26.7%. It gives many passages the same score, and equal scores are ordered by an id that changes with each load.
+
+### 2026-12-30 · Why good answers come too low, and one fix
+
+- **Question:** in the 20 tuning questions whose answer wasn't first in the merged search, what went wrong most often? Does fixing that help?
+- **How the causes were found:** `casedesk worst` shows the marked answer and up to three passages ranked above it. A person says whether one of those answers the question too ("wrong label") and whether the answer is cut by the passage's edge ("splitting"). An AI suggested these answers and the person checked and entered them. The other causes follow from the ranks: "merging" if one of the two lists had the answer higher than the merged list, otherwise the list that had it lower.
+- **Causes:** merging 10, wrong label 4, word search 3, splitting 2, meaning search 1. Each one is in `eval/results/causes.csv`. The answer key was not changed.
+- **The fix:** merging treats both lists as equally good, but on these questions meaning finds 86.7% of the answers in the top 5 and word search 46.7%. So a place in the meaning list now counts double. Only this one weight is tried.
+- **Rule, set before the run:** the same as before. Kept only if nDCG@10 rises with a 95% interval above zero, and Recall@5 doesn't fall.
+- **Prediction:** Recall@5 from 73.3% to 80%, nDCG@10 from 0.612 to 0.64. Better, but probably not clearly enough to pass the rule.
+- **Result:** kept.
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | Before | 73.3% (56.7 to 86.7) | 0.612 (0.508 to 0.722) |
+  | After | 80.0% (66.7 to 93.3) | 0.675 (0.565 to 0.783) |
+  | Change | +6.7 points (0.0 to +16.7) | +0.063 (+0.025 to +0.108) |
+  | Meaning alone | 86.7% (73.3 to 96.7) | 0.588 (0.468 to 0.708) |
+  | After minus meaning alone | -6.7 points (-20.0 to +6.7) | +0.087 (-0.031 to +0.201) |
+
+- **Why they differ:** Recall@5 was exactly as predicted. nDCG@10 rose about twice as much as expected: the answer moved up in 12 of the 30 questions and down in none, so the gain was small but steady, which also makes the interval narrow.
+- **What it cost:** ten searches for exact codes, such as `N191SF` or `14 CFR 135.617`, counting the top 5 passages that contain the code. Word search alone: 39. Merged before: 25, after: 22. Meaning alone: 15. The tuning questions are full sentences, so they don't show this. Someone who searches for a code is served worse by either merge than by words alone.
+- **What this does not show:** that merging beats meaning alone. Meaning alone still finds more answers in the top 5, though neither difference is clear. The weight was chosen after looking at these same questions, so the final questions have to confirm it.

@@ -1,0 +1,21 @@
+id,words,meaning,both,cause
+q025,-,17,29,merging
+q001,25,12,10,words
+q009,-,3,9,merging
+q017,21,5,9,merging
+q019,15,4,9,merging
+q011,-,1,7,splitting
+q021,11,19,7,meaning
+q022,22,2,6,merging
+q010,43,1,5,merging
+q027,14,1,5,merging
+q005,4,3,4,wrong label
+q014,3,5,4,wrong label
+q015,4,4,4,wrong label
+q018,24,3,4,merging
+q023,6,3,3,words
+q003,4,1,2,merging
+q012,1,11,2,merging
+q016,4,1,2,wrong label
+q020,10,1,2,splitting
+q030,8,4,2,words

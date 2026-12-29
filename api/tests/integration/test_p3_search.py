@@ -78,10 +78,11 @@ async def test_both_lists_are_merged(pool: Pool) -> None:
     await add(pool, "d", ("dry lights", 0.1), ("a wet runway", 0.2), ("runway", 3), ("snow", 0.3))
     results = await search(pool, Embedder(), "w", QUESTION)
     # By meaning: d0, d1, d3, d2. By words: d1, d2.
-    # d1: 1/62 + 1/61 = 0.032522    d2: 1/64 + 1/62 = 0.031754    d0: 1/61    d3: 1/63
+    # Meaning counts double.
+    # d1: 2/62 + 1/61 = 0.048651    d2: 2/64 + 1/62 = 0.047379    d0: 2/61    d3: 2/63
     assert ids(results) == ["d1", "d2", "d0", "d3"]
     assert [passage.score for passage in results.passages] == pytest.approx(
-        [0.032522, 0.031754, 0.016393, 0.015873], abs=0.000001
+        [0.048651, 0.047379, 0.032787, 0.031746], abs=0.000001
     )
     assert not results.degraded
 
@@ -104,13 +105,13 @@ async def test_ten_results_from_the_best_fifty_of_each(pool: Pool) -> None:
     # The nearest 50 by meaning don't have the words. The passage with the words is number 51.
     far = [(f"lights {number}", 0.01 * number) for number in range(50)]
     await add(pool, "d", *far, ("wet runway", 2))
-    results = await search(pool, Embedder(), "w", QUESTION)
-    assert len(results.passages) == 10
-    # Only from the word list, so 1/61, the same as the nearest one.
-    found = {passage.id: passage.score for passage in results.passages}
-    assert found["d50"] == found["d0"] == pytest.approx(1 / 61)
+    assert len((await search(pool, Embedder(), "w", QUESTION)).passages) == 10
     assert len((await search(pool, Embedder(), "w", QUESTION, limit=3)).passages) == 3
-    assert len((await search(pool, Embedder(), "w", QUESTION, limit=100)).passages) == 51
+    everything = (await search(pool, Embedder(), "w", QUESTION, limit=100)).passages
+    assert len(everything) == 51
+    # Only from the word list, so 1/61. The last one by meaning gets 2/110, which is more.
+    assert everything[-1].id == "d50"
+    assert everything[-1].score == pytest.approx(1 / 61)
 
 
 @pytest.mark.parametrize("error", [ModelError(), ModelBusy()])

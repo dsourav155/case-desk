@@ -4,7 +4,7 @@ from itertools import permutations
 
 import pytest
 
-from casedesk.core.fusion import merge
+from casedesk.core.fusion import merge, merge_searches
 
 
 def test_worked_out_by_hand() -> None:
@@ -44,3 +44,20 @@ def test_one_list_keeps_its_order() -> None:
 
 def test_nothing_found() -> None:
     assert merge([], []) == []
+
+
+def test_a_heavier_list_counts_more() -> None:
+    # a: 1/61 + 3/62 = 0.016393 + 0.048387 = 0.064780
+    # b: 1/62 + 3/61 = 0.016129 + 0.049180 = 0.065309
+    merged = merge(["a", "b"], ["b", "a"], weights=(1, 3))
+    assert [id for id, _ in merged] == ["b", "a"]
+    assert [score for _, score in merged] == pytest.approx([0.065309, 0.064780], abs=0.000001)
+
+
+def test_every_list_needs_a_weight() -> None:
+    with pytest.raises(ValueError):
+        merge(["a"], ["b"], weights=(1,))
+
+
+def test_meaning_counts_double() -> None:
+    assert merge_searches(by_words=["w"], by_meaning=["m"]) == [("m", 2 / 61), ("w", 1 / 61)]
