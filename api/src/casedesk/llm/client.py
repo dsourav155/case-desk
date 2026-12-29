@@ -1,6 +1,6 @@
 """What the app needs from a model provider, real or fake."""
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -15,6 +15,7 @@ class Message:
 class Usage:
     input_tokens: int
     output_tokens: int = 0
+    neurons: float | None = None  # the provider's own count of the cost, if it gives one
 
 
 @dataclass(frozen=True)
@@ -31,9 +32,16 @@ class ModelBusy(ModelError):
     """The provider's rate limit or daily allowance was reached."""
 
 
+class ModelCutOff(ModelError):
+    """The model needed more tokens than it was allowed. What it wrote so far is usable."""
+
+
 class ChatModel(Protocol):
-    def stream(self, messages: Sequence[Message], max_tokens: int) -> AsyncIterator[str | Usage]:
-        """Pieces of text, then the usage if the provider reports it."""
+    def stream(self, messages: Sequence[Message], max_tokens: int) -> AsyncGenerator[str | Usage]:
+        """Pieces of text, then the usage if the provider reports it.
+
+        Read it inside `aclosing`, so that the model stops when the reader does.
+        """
         ...
 
     async def choose_tool(

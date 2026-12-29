@@ -13,7 +13,7 @@ PROD = {
     "CASE_WEB_ORIGIN": "https://desk.example",
     "CASE_LLM_PROVIDER": "cloudflare",
     "CASE_LLM_BASE_URL": "https://llm.example/v1",
-    "CASE_LLM_MODEL": "some-model",
+    "CASE_LLM_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "CASE_LLM_API_KEY": "llm-secret",
     "CASE_EMBED_PROVIDER": "cloudflare",
     "CASE_HUB_URL": "https://hub.example/mcp",
@@ -63,6 +63,7 @@ def test_example_file_lists_only_known_variables() -> None:
     ("change", "named"),
     [
         ({"CASE_LLM_PROVIDER": "fake"}, "CASE_LLM_PROVIDER"),
+        ({"CASE_LLM_MODEL": "a-model-without-a-price"}, "CASE_LLM_MODEL"),
         ({"CASE_EMBED_PROVIDER": "fake"}, "CASE_EMBED_PROVIDER"),
         ({"CASE_EMBED_PROVIDER": "ollama"}, "CASE_EMBED_PROVIDER"),
         ({"DATABASE_URL": DB}, "sslmode"),

@@ -7,7 +7,7 @@ import asyncio
 import hashlib
 import json
 import re
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import sqrt
 
@@ -58,7 +58,7 @@ class FakeModel:
 
     async def stream(
         self, messages: Sequence[Message], max_tokens: int
-    ) -> AsyncIterator[str | Usage]:
+    ) -> AsyncGenerator[str | Usage]:
         turn = self._next(messages)
         if isinstance(turn, Obey):
             said = re.findall(r"SAY (.+)", _text(messages))

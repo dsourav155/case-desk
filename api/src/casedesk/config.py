@@ -6,6 +6,8 @@ from urllib.parse import parse_qs
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
+from casedesk.llm.pricing import PRICES
+
 
 def _variable(field: str) -> str:
     return "DATABASE_URL" if field == "database_url" else f"CASE_{field.upper()}"
@@ -65,6 +67,8 @@ class Settings(BaseModel):
             for field in ("web_origin", "jwks_url", "hub_url")
             if not (getattr(self, field) or "https://").startswith("https://")
         ]
+        if self.llm_model and self.llm_model not in PRICES:
+            problems.append("CASE_LLM_MODEL has no price, so the budget can't be kept")
         query = self.database_url.get_secret_value().partition("?")[2]
         if parse_qs(query).get("sslmode") != ["require"]:
             problems.append("DATABASE_URL must set sslmode=require in production")
