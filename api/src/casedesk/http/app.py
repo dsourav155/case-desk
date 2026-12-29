@@ -5,11 +5,11 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Literal
 
 import httpx2
 import psycopg
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -23,8 +23,12 @@ from casedesk.core.errors import STATUS, AppError, Detail
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.http.auth import TokenChecker
+from casedesk.http.request import RequestId
+from casedesk.http.workspaces import router as workspaces
 from casedesk.intake.extract import FileRefused
 from casedesk.llm.client import ModelBusy, ModelError
+
+__all__ = ["SCHEMA", "RequestId", "create_app"]
 
 SCHEMA = "0004"  # the newest migration this code needs
 READY_SECONDS = 1
@@ -33,14 +37,6 @@ _HEALTH = ("/health", "/ready")
 _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 log = logging.getLogger(__name__)
-
-
-def _request_id(request: Request) -> str:
-    id: str = request.state.request_id
-    return id
-
-
-type RequestId = Annotated[str, Depends(_request_id)]
 
 
 def _details(error: RequestValidationError) -> list[Detail]:
@@ -131,6 +127,7 @@ class RequestLog:
             "status": status,
             "code": code,
             "user_id": getattr(request.state, "user_id", None),
+            "workspace_id": getattr(request.state, "workspace_id", None),
             "duration_ms": duration_ms,
         }
         log.log(level, "request", extra=fields, exc_info=error if level > logging.INFO else None)
@@ -178,4 +175,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_exception_handler(HTTPException, _respond)
     app.add_api_route("/health", _health)
     app.add_api_route("/ready", _ready)
+    app.include_router(workspaces)
     return app
