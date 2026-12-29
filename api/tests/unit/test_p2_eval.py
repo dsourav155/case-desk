@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from casedesk.core.metrics import Place
+from casedesk.evals.compare import Vectors, load, measure, nearest, save
 from casedesk.evals.gold import NotMeasurable, Question, Span
-from casedesk.evals.meaning import Vectors, load, measure, nearest, save
 
 DOC = "ab" * 32
 OTHER = "cd" * 32
@@ -16,7 +16,12 @@ PLACES = [Place(DOC, 0, 10), Place(DOC, 10, 20), Place(OTHER, 0, 10)]
 def vectors(*questions: tuple[str, list[float]], places: list[Place] = PLACES) -> Vectors:
     # Seen from [1, 0]: the second passage is nearest, then the third, then the first.
     passages = [[0.0, 2.0], [3.0, 0.0], [5.0, 5.0]]  # the third is the longest
-    return Vectors("model", places, passages, dict(questions))
+    # The lists found by words are made up. They hold places by number.
+    lists = {
+        "built-in": {text: [0] for text, _ in questions},
+        "words": {text: [0, 1] for text, _ in questions},
+    }
+    return Vectors("model", places, passages, dict(questions), lists)
 
 
 def question(id: str, text: str, *places: tuple[str, int], group: str = "tune") -> Question:
@@ -33,7 +38,7 @@ def test_nearest_first_by_direction_not_length() -> None:
 
 
 def test_equally_near_passages_keep_their_order() -> None:
-    same = Vectors("model", PLACES, [[1.0, 0.0]] * 3, {"Q?": [1.0, 0.0]})
+    same = Vectors("model", PLACES, [[1.0, 0.0]] * 3, {"Q?": [1.0, 0.0]}, {})
     assert nearest(same, "Q?", 3) == PLACES
 
 
@@ -45,6 +50,7 @@ def test_saved_and_loaded_vectors_give_the_same(tmp_path: Path) -> None:
     assert list(after.questions) == ["Où?", "Q?"]
     assert after.questions["Où?"] == pytest.approx([0.123456789, 1])
     assert nearest(after, "Où?", 3) == nearest(before, "Où?", 3)
+    assert after.lists == before.lists
 
 
 def test_measure() -> None:
@@ -72,7 +78,7 @@ def test_only_the_first_5_count_for_recall_and_the_first_10_for_ndcg() -> None:
         question("q002", "Sixth?", (DOC, 52)),
         question("q003", "Eleventh?", (DOC, 102)),
     ]
-    results = measure(questions, Vectors("model", places, passages, asked), "tune")
+    results = measure(questions, Vectors("model", places, passages, asked, {}), "tune")
     assert [r.recall for r in results] == [1, 0, 0]
     assert [round(r.ndcg, 3) for r in results] == [0.387, 0.356, 0]
     assert results[2].ranks == [11]  # still shown, to see how far off it was
@@ -114,7 +120,7 @@ def test_command_needs_no_settings_database_or_account(tmp_path: Path) -> None:
     def run(*more: str) -> subprocess.CompletedProcess[str]:
         command = [sys.executable, "-m", "casedesk.cli", "eval", "--file", str(gold)]
         return subprocess.run(  # noqa: S603
-            [*command, "--vectors", str(file), *more],
+            [*command, "--vectors", str(file), "--results", str(tmp_path / "results"), *more],
             env={},
             capture_output=True,
             text=True,
@@ -126,8 +132,8 @@ def test_command_needs_no_settings_database_or_account(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert "q001" in done.stdout
     assert "q003" not in done.stdout  # the final questions only when asked for
-    assert "Recall@5  1.000" in done.stdout
-    assert "nDCG@10   0.750" in done.stdout  # (1 + 0.5) / 2
+    lines_out = [" ".join(line.split()) for line in done.stdout.splitlines()]
+    assert any(line.startswith("meaning 1.000 (1.000 to 1.000) 0.750 (") for line in lines_out)
     assert "q003" in run("--set", "final").stdout
     file.unlink()
     failed = run()

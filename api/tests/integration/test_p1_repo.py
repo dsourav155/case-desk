@@ -81,6 +81,11 @@ async def words(repo: Repo) -> object:
     return await repo.search_by_words("word", 50)
 
 
+async def built_in(repo: Repo) -> object:
+    await words(repo)
+    return await repo.search_built_in("word", 50)
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -91,6 +96,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "search_by_meaning": search,
     "list_vectors": list_vectors,
     "search_by_words": words,
+    "search_built_in": built_in,
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
 }

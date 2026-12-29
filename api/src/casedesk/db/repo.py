@@ -57,6 +57,7 @@ class Match(Passage):
 
 @dataclass(frozen=True, slots=True)
 class PassageVector:
+    id: str
     sha256: bytes  # of the document
     start_offset: int
     end_offset: int
@@ -283,11 +284,29 @@ class Repo:
             )
             return await cursor.fetchall()
 
+    async def search_built_in(self, question: str, limit: int) -> list[Passage]:
+        """Postgres's own ranking, which doesn't know which words are rare. Only to compare with."""
+        async with self._connection.cursor(row_factory=class_row(Passage)) as cursor:
+            await cursor.execute(
+                "WITH asked AS ("
+                "  SELECT string_agg(quote_literal(lexeme), ' | ')::tsquery AS words"
+                "  FROM unnest(to_tsvector('english', %(question)s))"
+                ") SELECT p.id, p.document_id, p.page, p.start_offset, p.end_offset, p.text"
+                " FROM asked, app.passages p"
+                " JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                " WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
+                " AND to_tsvector('english', p.text) @@ words"
+                " ORDER BY ts_rank_cd(to_tsvector('english', p.text), words) DESC, p.id"
+                " LIMIT %(limit)s",
+                {"question": question, "workspace": self._workspace_id, "limit": limit},
+            )
+            return await cursor.fetchall()
+
     async def list_vectors(self) -> list[PassageVector]:
         """Every passage of the ready documents, in reading order."""
         async with self._connection.cursor(row_factory=class_row(PassageVector)) as cursor:
             await cursor.execute(
-                "SELECT d.sha256, p.start_offset, p.end_offset, p.embedding::real[] AS embedding"
+                "SELECT p.id, d.sha256, p.start_offset, p.end_offset, p.embedding::real[] AS embedding"
                 " FROM app.passages p"
                 " JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 " WHERE p.workspace_id = %s AND d.status = 'ready'"

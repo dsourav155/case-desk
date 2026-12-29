@@ -77,3 +77,30 @@ happened, and why the two differ. The prediction is written before the run.
 - **What the numbers don't show:** in at least one miss, a top passage arguably answers the question but isn't labelled. The labels stay as they are: adding whatever this search found would favour it in later comparisons.
 - **Kept for later:** 30 other questions and 10 that the reports don't answer are saved, but not scored yet. They were also drafted by AI and checked against the source text; I reviewed the 30. They are for the final score, after the search is chosen. Questions drafted by AI may be easier or harder to search for than real ones.
 - **Decision:** this is the number to beat. Add word search next, then combine the two.
+
+### 2026-12-29 · Does word search help search by meaning?
+
+- **Question:** on the same questions, how do four searches compare: Postgres's built-in ranking (`ts_rank_cd`), our BM25, meaning alone, and BM25 and meaning merged by place?
+- **Setup:** the 30 tuning questions, 1,349 passages and rule for a correct passage from the entry above. BM25 with k1 1.2 and b 0.75, merging with k 60, the best 50 from each list: all usual values, none tuned. In both word searches any word of the question may match. `make eval`
+- **Prediction:** meaning alone is known: Recall@5 63.3%, nDCG@10 0.474.
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | Built-in ranking | 45% | 0.33 |
+  | BM25 | 60% | 0.45 |
+  | Both merged | 73% | 0.55 |
+
+  The questions avoid the report's own words, which hurts word search. But the two should miss different questions, so merging should gain about 3 of the 30. With so few questions, the interval for that gain will probably include zero.
+- **Result:** (95% intervals in brackets)
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | Built-in ranking | 23.3% (10.0 to 40.0) | 0.191 (0.089 to 0.307) |
+  | BM25 | 46.7% (30.0 to 63.3) | 0.395 (0.264 to 0.536) |
+  | Meaning | 63.3% (46.7 to 80.0) | 0.474 (0.358 to 0.594) |
+  | Both merged | 70.0% (53.3 to 86.7) | 0.508 (0.392 to 0.622) |
+  | Gain of merging over meaning | +6.7 points (-13.3 to +26.7) | +0.034 (-0.067 to +0.120) |
+
+  The rank of the answer for every question is in `eval/results/tune.csv`.
+- **Why they differ:** the order was as predicted, but every new number was lower. Both word searches did much worse than expected. Merging gained 2 questions, not 3: it brought 5 into the top 5 and pushed 3 out. Those 3 had a good place by meaning (1, 2 and 3) and a poor one by words (43, 25 and 21), so passages that were fair in both lists overtook them.
+- **What this does not show:** that merging is really better. Both intervals for the gain include zero, so with 30 questions it could be chance.
