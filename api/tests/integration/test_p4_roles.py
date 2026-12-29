@@ -27,6 +27,10 @@ ROUTES: dict[tuple[str, str], Action | None | str] = {
     ("GET", "/ready"): "open",
     ("GET", "/v1/workspaces"): None,
     ("GET", "/v1/workspaces/{workspace_id}"): "view",
+    ("GET", "/v1/workspaces/{workspace_id}/documents"): "view",
+    ("POST", "/v1/workspaces/{workspace_id}/documents"): "upload",
+    ("GET", "/v1/workspaces/{workspace_id}/documents/{document_id}"): "view",
+    ("GET", "/v1/workspaces/{workspace_id}/documents/{document_id}/pages/{number}"): "view",
 }
 SHARED: set[Action] = {"view", "search", "ask", "own_answers"}
 OWNERS_ONLY: set[Action] = {

@@ -140,14 +140,18 @@ class Repo:
             )
             return await cursor.fetchone()
 
-    async def list_documents(self) -> list[Document]:
-        """Newest first."""
+    async def list_documents(
+        self, *, before: tuple[datetime, str] | None = None, limit: int | None = None
+    ) -> list[Document]:
+        """Newest first. `before` is the time and id of the last one already seen."""
+        time, id = before or (None, None)
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %s"
-                " ORDER BY created_at DESC, id DESC",
-                (self._workspace_id,),
+                " created_at FROM app.documents WHERE workspace_id = %(workspace)s"
+                " AND (%(time)s::timestamptz IS NULL OR (created_at, id) < (%(time)s, %(id)s))"
+                " ORDER BY created_at DESC, id DESC LIMIT %(limit)s",
+                {"workspace": self._workspace_id, "time": time, "id": id, "limit": limit},
             )
             return await cursor.fetchall()
 

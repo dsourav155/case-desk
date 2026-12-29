@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from casedesk.config import Settings
@@ -23,10 +24,15 @@ from casedesk.core.errors import STATUS, AppError, Detail
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.http.auth import TokenChecker
+from casedesk.http.documents import UPLOADS_AT_ONCE
+from casedesk.http.documents import router as documents
 from casedesk.http.request import RequestId
 from casedesk.http.workspaces import router as workspaces
-from casedesk.intake.extract import FileRefused
+from casedesk.intake.extract import Extractor, FileRefused
+from casedesk.intake.upload import Uploader
+from casedesk.intake.worker import Worker
 from casedesk.llm.client import ModelBusy, ModelError
+from casedesk.llm.embed import open_embedder
 
 __all__ = ["SCHEMA", "RequestId", "create_app"]
 
@@ -61,6 +67,8 @@ def _as_app_error(error: Exception) -> AppError:
             return AppError("UNAVAILABLE")
         case RequestValidationError():
             return AppError("VALIDATION_ERROR", details=_details(error))
+        case ClientDisconnect():  # nobody is left to read this, but it isn't our failure
+            return AppError("VALIDATION_ERROR")
         case HTTPException(status_code=404 | 405):
             return AppError("NOT_FOUND")
         case HTTPException() if error.status_code < 500:
@@ -161,10 +169,24 @@ def create_app(settings: Settings) -> FastAPI:
         async with (
             open_pool(settings.database_url.get_secret_value()) as pool,
             httpx2.AsyncClient(timeout=5) as client,
+            open_embedder(settings) as embedder,
         ):
             app.state.pool = pool
             app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
-            yield
+            app.state.uploader = Uploader(
+                pool,
+                Extractor(max_pages=settings.max_pages),
+                max_bytes=settings.max_file_mb * 2**20,
+            )
+            app.state.upload_slots = asyncio.Semaphore(UPLOADS_AT_ONCE)
+            app.state.worker = worker = Worker(pool, embedder)
+            working = asyncio.create_task(worker.run())
+            try:
+                yield
+            finally:
+                # A document cut off here is taken up again once its lease runs out.
+                working.cancel()
+                await asyncio.wait([working])
 
     app = FastAPI(
         title="case-desk", lifespan=lifespan, openapi_url=None, redirect_slashes=False
@@ -176,4 +198,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_api_route("/health", _health)
     app.add_api_route("/ready", _ready)
     app.include_router(workspaces)
+    app.include_router(documents)
     return app

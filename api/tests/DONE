@@ -37,3 +37,4 @@ tests/unit/test_p4_tokens.py
 tests/integration/test_p4_auth.py
 tests/integration/test_p4_roles.py
 tests/unit/test_p4_ids.py
+tests/integration/test_p4_documents.py

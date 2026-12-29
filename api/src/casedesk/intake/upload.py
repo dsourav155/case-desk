@@ -10,6 +10,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, TypeAdapter, UrlConstraints
 
 from casedesk.core.ids import new_id
+from casedesk.db.audit import add_audit
 from casedesk.db.repo import Document, NewDocument, Page, for_workspace
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.read import clean
@@ -60,7 +61,13 @@ class Uploader:
         self._max_bytes = max_bytes
 
     async def add(
-        self, workspace_id: str, user_id: str, info: FileInfo, chunks: AsyncIterable[bytes]
+        self,
+        workspace_id: str,
+        user_id: str,
+        info: FileInfo,
+        chunks: AsyncIterable[bytes],
+        *,
+        request_id: str = "cli",
     ) -> tuple[Document, bool]:
         """The document, and whether it is new. Raises FileRefused if it can't be used."""
         data, sha256 = await self._read(chunks)
@@ -88,7 +95,18 @@ class Uploader:
         async with self._pool.connection() as connection:
             repo = for_workspace(connection, workspace_id)
             while True:
-                is_new = await repo.add_document(document, pages)
+                async with connection.transaction():
+                    is_new = await repo.add_document(document, pages)
+                    if is_new:
+                        await add_audit(
+                            connection,
+                            workspace_id,
+                            user_id,
+                            "upload",
+                            document.id,
+                            "done",
+                            request_id,
+                        )
                 # Not new: the same file was saved while this one was being read.
                 if saved := await repo.find_document(sha256):
                     return saved, is_new
