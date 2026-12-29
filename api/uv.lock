@@ -92,6 +92,18 @@ wheels = [
 ]
 
 [[package]]
+name = "bm25s"
+version = "0.3.18"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a6/37/5b0b08cdaac7b9da41dc14c491600d141ee1030ad7b4b1ed27589310a05f/bm25s-0.3.18.tar.gz", hash = "sha256:90854da34dd98c65410fc7589328465dcc77cc9c20e61f5af37f48e028268b82", size = 84939, upload-time = "2026-12-28T18:39:45.291Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/aa/c3/b8d2cbc062bd14b725c01cd3463e2b511e20237cdbbc3a35ed425af01ad1/bm25s-0.3.18-py3-none-any.whl", hash = "sha256:a1add8554e44ff9b7a4696d8917da5c3a3c7026e0618e15a45793d28b3cbb25a", size = 78022, upload-time = "2026-12-28T18:39:44.084Z" },
+]
+
+[[package]]
 name = "casedesk"
 version = "0.0.0"
 source = { editable = "." }
@@ -106,6 +118,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "bm25s" },
     { name = "mypy" },
     { name = "numpy" },
     { name = "pypdf" },
@@ -125,6 +138,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "bm25s", specifier = ">=0.3.18" },
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "numpy", specifier = ">=2.6.0" },
     { name = "pypdf", specifier = ">=7.4.2" },

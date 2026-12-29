@@ -51,6 +51,11 @@ class Passage:
 
 
 @dataclass(frozen=True, slots=True)
+class WordMatch(Passage):
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
 class PassageVector:
     sha256: bytes  # of the document
     start_offset: int
@@ -184,7 +189,9 @@ class Repo:
                 await cursor.executemany(
                     "INSERT INTO app.passages (id, workspace_id, document_id, ordinal, page,"
                     " start_offset, end_offset, text, embedding, term_count)"
-                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::vector, 0)",
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::vector,"
+                    " (SELECT coalesce(sum(cardinality(positions)), 0)"
+                    " FROM unnest(to_tsvector('english', %s))))",
                     [
                         (
                             passage.id,
@@ -196,10 +203,18 @@ class Repo:
                             passage.end_offset,
                             passage.text,
                             None if passage.embedding is None else str(passage.embedding),
+                            passage.text,
                         )
                         for passage in passages
                     ],
                 )
+            await self._connection.execute(
+                "INSERT INTO app.passage_terms (workspace_id, term, passage_id, tf)"
+                " SELECT p.workspace_id, word.lexeme, p.id, cardinality(word.positions)"
+                " FROM app.passages p, unnest(to_tsvector('english', p.text)) word"
+                " WHERE p.workspace_id = %s AND p.document_id = %s",
+                (self._workspace_id, document_id),
+            )
             await self._connection.execute(
                 "UPDATE app.workspaces SET content_version = content_version + 1 WHERE id = %s",
                 (self._workspace_id,),
@@ -229,6 +244,41 @@ class Repo:
                 "  ORDER BY distance LIMIT %(limit)s"
                 ") nearest ORDER BY distance, id",
                 {"vector": str(list(vector)), "workspace": self._workspace_id, "limit": limit},
+                prepare=False,
+            )
+            return await cursor.fetchall()
+
+    async def search_by_words(self, question: str, limit: int) -> list[WordMatch]:
+        """The passages that share the most telling words with the question, best first.
+
+        The formula is BM25, as in Lucene, with k1 = 1.2 and b = 0.75. How rare a word is and how
+        long a passage usually is are worked out from this workspace's ready documents only.
+        """
+        async with self._connection.cursor(row_factory=class_row(WordMatch)) as cursor:
+            # Never prepared, for the same reason as the search by meaning.
+            await cursor.execute(
+                "WITH searchable AS ("
+                "  SELECT p.* FROM app.passages p"
+                "  JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                "  WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
+                "), totals AS ("
+                "  SELECT count(*) AS passages, avg(term_count)::float8 AS length FROM searchable"
+                "), found AS ("
+                "  SELECT t.passage_id, t.tf, p.term_count,"
+                "   count(*) OVER (PARTITION BY t.term) AS having_it"
+                "  FROM unnest(to_tsvector('english', %(question)s)) asked"
+                "  JOIN app.passage_terms t"
+                "   ON t.workspace_id = %(workspace)s AND t.term = asked.lexeme"
+                "  JOIN searchable p ON p.id = t.passage_id"
+                "), best AS ("
+                "  SELECT passage_id, sum("
+                "   ln(1 + (passages - having_it + 0.5::float8) / (having_it + 0.5::float8))"
+                "   * tf / (tf + 1.2::float8 * (0.25 + 0.75 * term_count / length))) AS score"
+                "  FROM found, totals GROUP BY passage_id"
+                "  ORDER BY score DESC, passage_id LIMIT %(limit)s"
+                ") SELECT p.id, p.document_id, p.page, p.start_offset, p.end_offset, p.text, score"
+                " FROM best JOIN app.passages p ON p.id = passage_id ORDER BY score DESC, p.id",
+                {"question": question, "workspace": self._workspace_id, "limit": limit},
                 prepare=False,
             )
             return await cursor.fetchall()

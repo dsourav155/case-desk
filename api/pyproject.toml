@@ -36,8 +36,8 @@ mypy_path = "src"
 explicit_package_bases = true # allows a conftest.py in more than one folder
 
 [[tool.mypy.overrides]]
-module = "pypdfium2.*"
-ignore_missing_imports = true # it ships no type information
+module = ["pypdfium2.*", "bm25s.*"]
+ignore_missing_imports = true # they ship no type information
 
 [tool.alembic]
 script_location = "%(here)s/migrations"
@@ -51,6 +51,7 @@ filterwarnings = ["error"]
 
 [dependency-groups]
 dev = [
+    "bm25s>=0.3.18",
     "mypy>=2.5.0",
     "numpy>=2.6.0",
     "pypdf>=7.4.2",

@@ -75,6 +75,12 @@ async def list_vectors(repo: Repo) -> object:
     return await repo.list_vectors()
 
 
+async def words(repo: Repo) -> object:
+    """Also makes a's document searchable first."""
+    await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One word")])
+    return await repo.search_by_words("word", 50)
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -84,6 +90,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "list_pages": lambda repo: repo.list_pages("doc-a"),
     "search_by_meaning": search,
     "list_vectors": list_vectors,
+    "search_by_words": words,
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
 }
@@ -137,6 +144,7 @@ async def everything_of_a(db: psycopg.AsyncConnection) -> list[object]:
         "SELECT to_jsonb(d) FROM app.documents d WHERE workspace_id = 'a' ORDER BY id",
         "SELECT to_jsonb(p) FROM app.pages p WHERE document_id = 'doc-a' ORDER BY number",
         "SELECT to_jsonb(p) FROM app.passages p WHERE document_id = 'doc-a' ORDER BY id",
+        "SELECT to_jsonb(t) FROM app.passage_terms t WHERE workspace_id = 'a' ORDER BY term",
         "SELECT to_jsonb(w) FROM app.workspaces w WHERE id = 'a'",
         "SELECT to_jsonb(a) FROM app.answers a WHERE workspace_id = 'a' ORDER BY id",
     ):
