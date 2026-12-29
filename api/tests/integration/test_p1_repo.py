@@ -90,6 +90,7 @@ async def built_in(repo: Repo) -> object:
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
     "get_document": lambda repo: repo.get_document("doc-a"),
+    "get_documents": lambda repo: repo.get_documents(["doc-a"]),
     "list_documents": lambda repo: repo.list_documents(),
     "get_page": lambda repo: repo.get_page("doc-a", 1),
     "list_pages": lambda repo: repo.list_pages("doc-a"),

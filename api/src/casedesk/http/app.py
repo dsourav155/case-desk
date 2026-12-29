@@ -27,6 +27,7 @@ from casedesk.http.auth import TokenChecker
 from casedesk.http.documents import UPLOADS_AT_ONCE
 from casedesk.http.documents import router as documents
 from casedesk.http.request import RequestId
+from casedesk.http.search import router as search
 from casedesk.http.workspaces import router as workspaces
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import Uploader
@@ -172,6 +173,7 @@ def create_app(settings: Settings) -> FastAPI:
             open_embedder(settings) as embedder,
         ):
             app.state.pool = pool
+            app.state.embedder = embedder
             app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
             app.state.uploader = Uploader(
                 pool,
@@ -199,4 +201,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_api_route("/ready", _ready)
     app.include_router(workspaces)
     app.include_router(documents)
+    app.include_router(search)
     return app

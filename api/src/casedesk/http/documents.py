@@ -54,6 +54,13 @@ class PageView(BaseModel):
     original_url: str | None
 
 
+def original_page(document: Document, number: int) -> str | None:
+    """A link to this page where the original is published. Only PDFs have pages to link to."""
+    if document.source_url and document.mime == "application/pdf":
+        return f"{document.source_url}#page={number}"
+    return document.source_url
+
+
 def _wrong(field: str, message: str) -> AppError:
     return AppError("VALIDATION_ERROR", details=[Detail(field=field, message=message)])
 
@@ -178,9 +185,6 @@ async def get_page(
         page = await repo.get_page(document_id, number)
     if page is None:
         raise AppError("NOT_FOUND")
-    link = document.source_url
-    if link and document.mime == "application/pdf":
-        link += f"#page={number}"
     view = PageView(
         document_id=document.id,
         document_name=document.name,
@@ -188,6 +192,6 @@ async def get_page(
         number=page.number,
         start_offset=page.start_offset,
         text=page.text,
-        original_url=link,
+        original_url=original_page(document, number),
     )
     return success(view, request_id)

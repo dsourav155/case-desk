@@ -27,6 +27,7 @@ ROUTES: dict[tuple[str, str], Action | None | str] = {
     ("GET", "/ready"): "open",
     ("GET", "/v1/workspaces"): None,
     ("GET", "/v1/workspaces/{workspace_id}"): "view",
+    ("POST", "/v1/workspaces/{workspace_id}/search"): "search",
     ("GET", "/v1/workspaces/{workspace_id}/documents"): "view",
     ("POST", "/v1/workspaces/{workspace_id}/documents"): "upload",
     ("GET", "/v1/workspaces/{workspace_id}/documents/{document_id}"): "view",
@@ -65,7 +66,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
     app = create_app(settings)
 
     def add(action: Action) -> None:
-        @app.post(f"/v1/workspaces/{{workspace_id}}/{action}")
+        @app.post(f"/v1/workspaces/{{workspace_id}}/try/{action}")
         async def route(
             access: Annotated[Access, Depends(Allow(action))], request_id: RequestId
         ) -> Envelope[str]:
@@ -111,7 +112,7 @@ def signed_in(user: str) -> dict[str, str]:
 
 
 def outcome(client: TestClient, place: str, action: str, user: str) -> str:
-    reply = client.post(f"/v1/workspaces/{place}/{action}", headers=signed_in(user)).json()
+    reply = client.post(f"/v1/workspaces/{place}/try/{action}", headers=signed_in(user)).json()
     return str(reply["data"] if reply["ok"] else reply["error"]["code"])
 
 
@@ -132,7 +133,7 @@ def test_in_a_private_workspace(client: TestClient, private: Place, action: Acti
     )
     assert outcome(client, private.id, action, "stranger") == "NOT_FOUND"
     assert outcome(client, private.id, action, "visitor") == "NOT_FOUND"
-    assert client.post(f"/v1/workspaces/{private.id}/{action}").status_code == 401
+    assert client.post(f"/v1/workspaces/{private.id}/try/{action}").status_code == 401
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -179,7 +180,7 @@ def test_changes_to_a_role_work_at_once(
     client: TestClient, db: psycopg.Connection, private: Place
 ) -> None:
     header = signed_in("viewer")  # the same token throughout
-    address = f"/v1/workspaces/{private.id}/upload"
+    address = f"/v1/workspaces/{private.id}/try/upload"
     assert client.post(address, headers=header).status_code == 403
     db.execute("UPDATE app.memberships SET role = 'owner' WHERE user_id = 'viewer'")
     assert client.post(address, headers=header).status_code == 200
@@ -200,7 +201,7 @@ def test_refusals_are_in_the_audit_log(
 ) -> None:
     ids = []
     for user, action in (("viewer", "upload"), ("stranger", "view")):
-        reply = client.post(f"/v1/workspaces/{private.id}/{action}", headers=signed_in(user))
+        reply = client.post(f"/v1/workspaces/{private.id}/try/{action}", headers=signed_in(user))
         ids.append(reply.json()["request_id"])
     outcome(client, private.id, "upload", "owner")
     assert audit(db, private) == [

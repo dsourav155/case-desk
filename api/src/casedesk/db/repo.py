@@ -140,6 +140,16 @@ class Repo:
             )
             return await cursor.fetchone()
 
+    async def get_documents(self, document_ids: Sequence[str]) -> list[Document]:
+        """Those that exist, in no particular order."""
+        async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
+            await cursor.execute(
+                "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
+                " created_at FROM app.documents WHERE workspace_id = %s AND id = ANY(%s)",
+                (self._workspace_id, list(document_ids)),
+            )
+            return await cursor.fetchall()
+
     async def list_documents(
         self, *, before: tuple[datetime, str] | None = None, limit: int | None = None
     ) -> list[Document]:
