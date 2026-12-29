@@ -197,3 +197,23 @@ happened, and why the two differ. The prediction is written before the run.
 - **Why they differ:** every number was higher than predicted, word search most of all (73% against 45%). These questions are of another kind: many ask for one fact, such as a number of hours or a time, and share more words with the report than the tuning questions do. With a stronger word list, merging helped more than before.
 - **What this shows:** merging ranks better than meaning alone: the interval for nDCG@10 stays above zero. For Recall@5 it reaches zero, so that gain is likely but not certain.
 - **What this does not show:** that search improved from 80% to 93%. Those are different questions, and these are easier. It also says nothing about other kinds of documents: there are 30 questions about three aviation reports.
+
+### 2026-12-30 · Does one more rule stop repeated facts?
+
+- **Question:** in the first trial, gemma gave the same fact once per source. Does asking it not to help?
+- **Setup:** gemma-4-26b-a4b-it, temperature 0, through the app's own search, sources and prompt. 12 questions: every third of the 30 tuning questions, and 2 that the reports don't answer. **A:** the prompt as it is. **B:** the same, plus "State each fact once. If several sources give it, cite them together in one sentence." One run each. A sentence is a repeat if it shares a quote, or at least 60% of its words, with an earlier one in the same answer.
+- **Rule:** use B if it has fewer repeats and no fewer questions with a passing sentence.
+- **Prediction:** repeats fall from 15% to 5% of passing sentences. Passing stays at about 85% for both.
+- **Result:**
+
+  | | A: as it is | B: one more rule |
+  |---|---|---|
+  | Sentences passing | 13 of 15 | 6 of 12 |
+  | Repeats among them | 1 | 0 |
+  | Answerable questions with a passing sentence | 7 of 10 | 4 of 10 |
+  | Unanswerable questions refused | 2 of 2 | 2 of 2 |
+  | Neurons per answer | 31 | 31 |
+
+- **Why they differ:** repeats were already rare in A, so there was little to fix. All 7 "number not in quote" rejections, 6 of them in B, had one cause: the model added the source label to its sentence, as in "(S1)", and the check took the 1 for a number without proof. Without those, B would have 12 of 12 sentences but still answer one question fewer than A (7 against 8), because it wrongly said "not found" more often.
+- **Decision:** keep A, by the rule. Repeats will be dropped by code. The citation check will remove a label from a sentence before looking at its numbers.
+- **What this doesn't show:** 12 questions and one run are few, and passing means the quote is real, not that the answer is right.
