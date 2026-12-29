@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, ValidationError
 
 from casedesk.core.errors import AppError
+from casedesk.http.limits import RateLimit
 
 AUDIENCE = "case-desk-api"
 MAX_TOKEN = 4096
@@ -129,6 +130,10 @@ async def _current_user(
     checker: TokenChecker = request.app.state.tokens
     user = await checker.check(header.credentials)
     request.state.user_id = user.id  # for the log
+    # Before anything reads the database, so refusals are limited too.
+    requests: RateLimit = request.app.state.requests
+    if wait := requests.take(user.id):
+        raise AppError("RATE_LIMITED", retry_after=wait)
     return user
 
 

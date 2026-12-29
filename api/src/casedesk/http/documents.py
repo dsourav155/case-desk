@@ -107,6 +107,7 @@ async def upload(
     """
     # Not a form: forms put larger files on disk. Not in the address: names are private.
     info = _file_info(x_file_name, x_source_url)
+    request.state.large_body = True  # the uploader stops at its own limit
     slots: asyncio.Semaphore = request.app.state.upload_slots
     if slots.locked():
         raise AppError(

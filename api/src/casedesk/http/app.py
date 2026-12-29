@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -26,6 +27,7 @@ from casedesk.db.pool import open_pool
 from casedesk.http.auth import TokenChecker
 from casedesk.http.documents import UPLOADS_AT_ONCE
 from casedesk.http.documents import router as documents
+from casedesk.http.limits import RateLimit
 from casedesk.http.request import RequestId
 from casedesk.http.search import router as search
 from casedesk.http.workspaces import router as workspaces
@@ -40,6 +42,15 @@ __all__ = ["SCHEMA", "RequestId", "create_app"]
 SCHEMA = "0004"  # the newest migration this code needs
 READY_SECONDS = 1
 MAX_DETAILS = 10
+MAX_BODY = 64 * 1024
+REQUESTS_A_MINUTE = 60  # for each user
+SAFETY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Cache-Control": "no-store",  # replies hold private text
+}
 _HEALTH = ("/health", "/ready")
 _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
@@ -70,6 +81,8 @@ def _as_app_error(error: Exception) -> AppError:
             return AppError("VALIDATION_ERROR", details=_details(error))
         case ClientDisconnect():  # nobody is left to read this, but it isn't our failure
             return AppError("VALIDATION_ERROR")
+        case HTTPException(status_code=413):
+            return AppError("PAYLOAD_TOO_LARGE")
         case HTTPException(status_code=404 | 405):
             return AppError("NOT_FOUND")
         case HTTPException() if error.status_code < 500:
@@ -103,16 +116,26 @@ class RequestLog:
         request = Request(scope)
         request.state.request_id = id = new_id()
         status: int | None = None
+        size = 0
+
+        async def receive_up_to_the_limit() -> Message:
+            """Counts what really arrives. The length that the sender declares may be wrong."""
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY and not getattr(request.state, "large_body", False):
+                raise HTTPException(413)
+            return message
 
         async def send_with_id(message: Message) -> None:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)["X-Request-Id"] = id
+                MutableHeaders(scope=message).update({"X-Request-Id": id, **SAFETY_HEADERS})
             await send(message)
 
         try:
-            await self.app(scope, receive, send_with_id)
+            await self.app(scope, receive_up_to_the_limit, send_with_id)
         except Exception as error:  # noqa: BLE001  (every crash must end in the same envelope)
             response = await _respond(request, error)
             if status is None:  # otherwise it is too late, and the server cuts the response off
@@ -173,6 +196,7 @@ def create_app(settings: Settings) -> FastAPI:
             open_embedder(settings) as embedder,
         ):
             app.state.pool = pool
+            app.state.requests = RateLimit(REQUESTS_A_MINUTE, 60)
             app.state.embedder = embedder
             app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
             app.state.uploader = Uploader(
@@ -191,9 +215,20 @@ def create_app(settings: Settings) -> FastAPI:
                 await asyncio.wait([working])
 
     app = FastAPI(
-        title="case-desk", lifespan=lifespan, openapi_url=None, redirect_slashes=False
+        title="case-desk",
+        lifespan=lifespan,
+        openapi_url=None,
+        redirect_slashes=False,
     )  # without openapi_url there are no /docs pages either
     app.add_middleware(RequestLog)
+    # Added last, so it is outermost: the web app can then read every reply, even after a crash.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.web_origin],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-File-Name", "X-Source-Url"],
+        expose_headers=["X-Request-Id", "Retry-After"],
+    )
     # FastAPI answers these two itself unless told otherwise. RequestLog handles all the rest.
     app.add_exception_handler(RequestValidationError, _respond)
     app.add_exception_handler(HTTPException, _respond)

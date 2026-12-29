@@ -86,11 +86,11 @@ def upload(
 
 
 def wait_until_done(client: TestClient, place: str, id: str) -> dict[str, Any]:
-    for _ in range(100):
+    for _ in range(50):  # few enough for the rate limit
         found: dict[str, Any] = client.get(f"/v1/workspaces/{place}/documents/{id}").json()["data"]
         if found["status"] != "processing":
             return found
-        time.sleep(0.05)
+        time.sleep(0.2)
     raise AssertionError("still processing")
 
 
