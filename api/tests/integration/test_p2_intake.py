@@ -27,10 +27,12 @@ class Embedder(FakeEmbedder):
 
     def __init__(self, before: Callable[[int], Awaitable[None]] | None = None) -> None:
         self.batches: list[int] = []
+        self.asked: list[str] = []
         self._before = before
 
     async def embed(self, texts: Sequence[str]) -> tuple[list[list[float]], Usage]:
         self.batches.append(len(texts))
+        self.asked += texts
         if self._before:
             await self._before(len(self.batches))
         return await super().embed(texts)
@@ -67,9 +69,21 @@ async def test_every_passage_gets_its_own_vector(pool: Pool) -> None:
     assert embedder.batches == [32, 32, 6]
     assert await state(pool) == ("ready", 1, 70)
     rows = await ask(pool, "SELECT text, embedding::text FROM app.passages ORDER BY ordinal")
-    expected, _ = await FakeEmbedder().embed([text for text, _ in rows])
+    expected, _ = await FakeEmbedder().embed([f"d\n\n{text}" for text, _ in rows])
     for (_, stored), vector in zip(rows, expected, strict=True):
         assert json.loads(stored) == pytest.approx(vector, abs=1e-6)
+
+
+async def test_the_title_is_in_front_only_for_the_model(pool: Pool) -> None:
+    await ask(pool, "UPDATE app.documents SET name = 'Zanzibar report'")
+    embedder = Embedder()
+    assert await Worker(pool, embedder).run_once()
+    rows = await ask(
+        pool, "SELECT text, start_offset, end_offset FROM app.passages ORDER BY ordinal"
+    )
+    assert embedder.asked == [f"Zanzibar report\n\n{text}" for text, _, _ in rows]
+    assert all(text == TEXT[start:end] for text, start, end in rows)
+    assert await ask(pool, "SELECT 1 FROM app.passage_terms WHERE term LIKE 'zanzibar%'") == []
 
 
 async def test_the_lease_is_renewed_before_each_batch(pool: Pool) -> None:

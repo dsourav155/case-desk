@@ -84,7 +84,11 @@ class Worker:
 
     async def _process(self, job: Job) -> None:
         async with self._pool.connection() as connection:
-            pages = await for_workspace(connection, job.workspace_id).list_pages(job.document_id)
+            repo = for_workspace(connection, job.workspace_id)
+            document = await repo.get_document(job.document_id)
+            pages = await repo.list_pages(job.document_id)
+        if document is None:
+            return
         passages = make_passages(pages)
         if self._embedder:
             embedded: list[NewPassage] = []
@@ -92,7 +96,9 @@ class Worker:
                 async with self._pool.connection() as connection:
                     if not await renew(connection, job):
                         return
-                vectors, _ = await self._embedder.embed([passage.text for passage in batch])
+                # The title says what a passage is about. The passage itself often doesn't.
+                texts = [f"{document.name}\n\n{passage.text}" for passage in batch]
+                vectors, _ = await self._embedder.embed(texts)
                 embedded += [
                     replace(passage, embedding=vector)
                     for passage, vector in zip(batch, vectors, strict=True)

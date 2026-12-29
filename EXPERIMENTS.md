@@ -104,3 +104,44 @@ happened, and why the two differ. The prediction is written before the run.
   The rank of the answer for every question is in `eval/results/tune.csv`.
 - **Why they differ:** the order was as predicted, but every new number was lower. Both word searches did much worse than expected. Merging gained 2 questions, not 3: it brought 5 into the top 5 and pushed 3 out. Those 3 had a good place by meaning (1, 2 and 3) and a poor one by words (43, 25 and 21), so passages that were fair in both lists overtook them.
 - **What this does not show:** that merging is really better. Both intervals for the gain include zero, so with 30 questions it could be chance.
+
+### 2026-12-29 · Three ideas for better search
+
+- **Question:** does any of these improve the merged search? One at a time, in this order; a winner is kept for the next test.
+  1. **Another embedding model:** Qwen3-Embedding-0.6B in place of bge-m3. Same vector size and the same price. The question gets the model's standard search instruction.
+  2. **Title in front:** the document's title is put before each passage when it is embedded. Word search and the shown text stay the same.
+  3. **Reranking:** `bge-reranker-base` reads the question with each of the 30 best passages and puts them in a new order.
+- **Setup:** the 30 tuning questions, everything else as in the entry above. Both embedding models run on the laptop at 16-bit precision; the reranker runs on Cloudflare.
+- **Rule, set before the runs:** a change is kept only if nDCG@10 of the merged search rises with a 95% interval that stays above zero, and Recall@5 doesn't fall. Otherwise the simpler search stays, and the code for the change is removed.
+- **Prediction:** change against the search it is compared with.
+
+  | | Recall@5 | nDCG@10 | Kept? |
+  |---|---|---|---|
+  | Qwen3 | +2 points | +0.01 | no |
+  | Title in front | 0 | 0.00 | no |
+  | Reranking | +7 points | +0.07 | just about |
+
+  The title should hardly matter, because search already finds the right report and misses the right page. A reranker reads the question and the passage together, so it should help most.
+- **Result:** change in the merged search, with 95% intervals. Reranking was tested on the search with titles, because titles had won.
+
+  | | Recall@5 | nDCG@10 | Kept? |
+  |---|---|---|---|
+  | Qwen3 | -3.3 points (-16.7 to +10.0) | +0.001 (-0.090 to +0.092) | no |
+  | Title in front | +3.3 points (-6.7 to +16.7) | +0.104 (+0.032 to +0.183) | **yes** |
+  | Reranking | -3.3 points (-23.3 to +16.7) | -0.149 (-0.262 to -0.037) | no |
+
+  The search with titles:
+
+  | | Recall@5 | nDCG@10 |
+  |---|---|---|
+  | BM25 | 46.7% (30.0 to 63.3) | 0.395 (0.264 to 0.536) |
+  | Meaning | 86.7% (73.3 to 96.7) | 0.588 (0.468 to 0.708) |
+  | Both merged | 73.3% (56.7 to 86.7) | 0.612 (0.508 to 0.722) |
+
+- **Why they differ:** two of the three predictions were wrong.
+  - *Title:* expected to do nothing, and was the only winner. A possible reason, not tested: questions name the airline, so passages that happen to name it ranked too high. With the title on every passage, the rest of the question decides.
+  - *Reranking:* expected to help most, and clearly hurt. It also hurt without titles (nDCG@10 -0.092, -0.195 to +0.011). It is a small, older model, and a call took about 0.6 seconds.
+  - *Qwen3:* no real difference, as expected.
+- **New question:** with titles, meaning alone finds more answers in the top 5 than the merged search (86.7% against 73.3%), while the merged search has a slightly higher nDCG@10. Neither difference is clear: merged minus meaning is -13.3 points (-30.0 to 0.0) and +0.024 (-0.110 to +0.154).
+- **What this does not show:** that titles help every document. These three have descriptive titles; a file called `scan1.pdf` gives the model nothing. Three ideas tried on the same 30 questions also give luck more chances, so the final questions have to confirm it.
+- **Note:** loading the documents again moved the built-in ranking from 23.3% to 26.7%. It gives many passages the same score, and equal scores are ordered by an id that changes with each load.
