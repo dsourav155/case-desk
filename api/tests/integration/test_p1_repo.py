@@ -15,6 +15,7 @@ import psycopg
 import pytest
 
 from casedesk.db import repo
+from casedesk.db.audit import add_audit
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import (
     NewAnswer,
@@ -58,6 +59,7 @@ async def db(address: Callable[[str], str]) -> AsyncIterator[psycopg.AsyncConnec
         await for_workspace(connection, "a").add_document(document("a"), PAGES)
         await add_answer(connection, "answer-a", "a", "user-a")
         await connection.execute("UPDATE app.answers SET is_sample = true")
+        await add_audit(connection, "a", "user-a", "upload", "doc-a", "done", "r")
         yield connection
 
 
@@ -153,6 +155,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
     "find_reusable": reusable,
+    "list_audit": lambda repo: repo.list_audit(limit=50),
     "get_content_version": version,
 }
 

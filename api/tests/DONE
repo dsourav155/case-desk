@@ -48,3 +48,4 @@ tests/unit/test_p5_evidence.py
 tests/unit/test_p5_citations.py
 tests/integration/test_p5_answers.py
 tests/unit/test_p5_eval.py
+tests/integration/test_p6_audit.py

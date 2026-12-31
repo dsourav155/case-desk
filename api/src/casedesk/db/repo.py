@@ -124,6 +124,17 @@ class NewAnswer:
     keep: timedelta | None  # None: a sample, kept until it is replaced
 
 
+@dataclass(frozen=True, slots=True)
+class AuditEntry:
+    id: int
+    actor: str
+    action: str
+    target: str
+    result: str
+    request_id: str
+    created_at: datetime
+
+
 # One statement, so an answer that is being deleted is read whole or not at all.
 _SAVED_ANSWER = """
     SELECT a.id, a.mode, a.question, a.status, a.created_at,
@@ -512,6 +523,18 @@ class Repo:
                     "id": id,
                     "limit": limit,
                 },
+            )
+            return await cursor.fetchall()
+
+    async def list_audit(self, *, before: int | None = None, limit: int) -> list[AuditEntry]:
+        """Newest first. `before` is the id of the last one already seen."""
+        async with self._connection.cursor(row_factory=class_row(AuditEntry)) as cursor:
+            await cursor.execute(
+                "SELECT id, actor, action, target, result, request_id, created_at"
+                " FROM app.audit_log WHERE workspace_id = %(workspace)s"
+                " AND (%(before)s::bigint IS NULL OR id < %(before)s)"
+                " ORDER BY id DESC LIMIT %(limit)s",
+                {"workspace": self._workspace_id, "before": before, "limit": limit},
             )
             return await cursor.fetchall()
 

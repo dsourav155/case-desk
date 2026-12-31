@@ -26,6 +26,7 @@ from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.http.answers import ASKS_A_MINUTE, VISITOR_ASKS_A_DAY
 from casedesk.http.answers import router as answers
+from casedesk.http.audit import router as audit
 from casedesk.http.auth import TokenChecker
 from casedesk.http.describe import errors, operation_id
 from casedesk.http.documents import UPLOADS_AT_ONCE
@@ -43,7 +44,7 @@ from casedesk.llm.embed import open_embedder
 
 __all__ = ["SCHEMA", "RequestId", "create_app", "description"]
 
-SCHEMA = "0004"  # the newest migration this code needs
+SCHEMA = "0005"  # the newest migration this code needs
 READY_SECONDS = 1
 MAX_BODY = 64 * 1024
 REQUESTS_A_MINUTE = 60  # for each user
@@ -229,6 +230,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(documents)
     app.include_router(search)
     app.include_router(answers)
+    app.include_router(audit)
     return app
 
 

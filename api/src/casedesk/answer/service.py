@@ -19,6 +19,7 @@ import psycopg
 from casedesk.core.citations import Citation, Rejected, Sentence, check
 from casedesk.core.evidence import Source, label_sources
 from casedesk.core.ids import new_id
+from casedesk.db.audit import add_audit
 from casedesk.db.repo import (
     Document,
     Match,
@@ -122,20 +123,24 @@ async def answer(
     """Read it inside `aclosing`, so that the model stops when the reader does.
 
     Raises ModelError only if no sentence was shown. Otherwise the answer is incomplete.
-    If the reader leaves before the end, nothing is saved.
+    If the reader leaves before the end, nothing is saved but the audit row.
     """
     tally = _Tally()
+    answer_id = new_id()
     yield Stage("searching")
     async with pool.connection() as connection:
+        # First and by itself, so a question leaves its row however the answer ends.
+        await add_audit(
+            connection, workspace_id, asker.user_id, "ask", answer_id, "accepted", request_id
+        )
         repo = for_workspace(connection, workspace_id)
         # Read before the search. If a document is added meanwhile, the answer is filed under the
         # old version, where nobody looks any more.
         key = _key(workspace_id, await repo.get_content_version(), question, model.name)
-        reused = await _reuse(connection, repo, key, asker, question, model.name)
+        reused = await _reuse(connection, repo, key, answer_id, asker, question, model.name)
     if reused:
-        answer_id, sentences = reused
-        tally.first_ms, tally.sentences = tally.now(), len(sentences)
-        for sentence in sentences:
+        tally.first_ms, tally.sentences = tally.now(), len(reused)
+        for sentence in reused:
             yield sentence
         tally.write("answered", workspace_id, request_id, cached=True)
         yield Finished("answered", [], degraded=False, answer_id=answer_id, cached=True)
@@ -189,7 +194,7 @@ async def answer(
             log.warning("answer_cut_off", exc_info=True, extra={"request_id": request_id})
             status = "incomplete"
     new = NewAnswer(
-        id=new_id(),
+        id=answer_id,
         user_id=asker.user_id,
         question=question,
         status=status,
@@ -211,7 +216,7 @@ async def answer(
         status,
         closest,
         results.degraded,
-        new.id if saved else None,
+        answer_id if saved else None,
         cached=False,
         rejected=dict(tally.rejected),
     )
@@ -228,17 +233,18 @@ async def _reuse(
     connection: psycopg.AsyncConnection,
     repo: Repo,
     key: bytes,
+    answer_id: str,
     asker: Asker,
     question: str,
     model: str,
-) -> tuple[str, list[Shown]] | None:
+) -> list[Shown] | None:
     """Copies an earlier answer for this asker. Its sentences passed the check back then."""
     async with connection.transaction():
         earlier = await repo.find_reusable(key)
         if earlier is None:
             return None
         copy = NewAnswer(
-            id=new_id(),
+            id=answer_id,
             user_id=asker.user_id,
             question=question,  # in the asker's own words
             status=earlier.status,
@@ -250,7 +256,7 @@ async def _reuse(
         )
         if not await repo.save_answer(copy):
             return None
-        return copy.id, await show_saved(repo, earlier)
+        return await show_saved(repo, earlier)
 
 
 async def show_saved(repo: Repo, saved: SavedAnswer) -> list[Shown]:
