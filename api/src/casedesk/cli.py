@@ -6,25 +6,30 @@ import hashlib
 import os
 import sys
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from itertools import batched
 from pathlib import Path
 from typing import Annotated
 
 from psycopg import AsyncConnection, OperationalError
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from casedesk.answer.service import Asker, Finished, Shown, answer
 from casedesk.config import Settings, load_settings
+from casedesk.core.ids import new_id
 from casedesk.core.metrics import Place
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
 from casedesk.db.workspaces import create_workspace, workspace_exists
 from casedesk.evals.gold import WANTED, BadGoldFile, NotMeasurable, read_gold
 from casedesk.evals.label import Labeller, Reviewer, Source
+from casedesk.http.search import Question
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.upload import FileInfo, Uploader
 from casedesk.intake.worker import Worker
-from casedesk.llm.client import Embedder
+from casedesk.llm.chat import open_chat
+from casedesk.llm.client import ChatModel, Embedder, ModelError
 from casedesk.llm.embed import open_embedder
 from casedesk.log import setup_logging
 
@@ -166,11 +171,60 @@ async def save_vectors(
     print(f"{file}: {len(places)} passages and {len(questions)} questions")
 
 
+def read_questions(file: Path) -> list[str]:
+    questions = TypeAdapter(Annotated[list[Question], Field(min_length=1)])
+    try:
+        return questions.validate_json(file.read_bytes())
+    except (OSError, ValidationError) as error:
+        raise Problem(f"{file}: {error}") from None
+
+
+async def seed_samples(
+    pool: Pool, embedder: Embedder, model: ChatModel, file: Path, workspace_id: str
+) -> bool:
+    """Answers the suggested questions ahead of time. False if one has no full answer."""
+    questions = read_questions(file)
+    async with pool.connection() as connection:
+        if not await workspace_exists(connection, workspace_id):
+            raise Problem(f"there is no workspace {workspace_id}")
+    good = []
+    for question in questions:
+        print(f"\n{question}")
+        sample = Asker("cli", keep=None)
+        parts = answer(pool, embedder, model, workspace_id, sample, question, request_id=new_id())
+        try:
+            async with aclosing(parts):
+                async for part in parts:
+                    if isinstance(part, Shown):
+                        print(f"  {part.text}")
+                        for quote in part.quotes:
+                            words = " ".join(quote.text.split())
+                            print(f'      "{words}" ({quote.document.name}, page {quote.page})')
+                    elif isinstance(part, Finished):
+                        end = part
+        except ModelError as error:
+            print(f"{question}: {type(error).__name__}", file=sys.stderr)
+            continue
+        if end.status != "answered" or end.degraded or end.answer_id is None:
+            problem = "not saved" if end.answer_id is None else end.status
+            why = "searched without meaning" if end.degraded else problem
+            print(f"{question}: {why}", file=sys.stderr)
+            continue
+        good.append(end.answer_id)
+        print("  (reused)" if end.cached else f"  (written by {model.name})")
+    async with pool.connection() as connection:
+        await for_workspace(connection, workspace_id).remove_samples(keep=good)
+    return len(good) == len(questions)
+
+
 async def run(args: argparse.Namespace, settings: Settings) -> bool:
     async with open_pool(settings.database_url.get_secret_value()) as pool:
         if args.command == "ingest":
             async with open_embedder(settings) as embedder:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
+        if args.command == "seed-samples":
+            async with open_embedder(settings) as embedder, open_chat(settings) as model:
+                return await seed_samples(pool, embedder, model, args.file, args.workspace)
         if args.command == "vectors":
             if settings.embed_provider == "fake":
                 raise Problem("CASE_EMBED_PROVIDER is fake, so the numbers would mean nothing")
@@ -233,6 +287,9 @@ def main() -> None:
     load = commands.add_parser("ingest", help="load the documents listed in a manifest.json")
     load.add_argument("folder", type=Path)
     load.add_argument("--workspace", required=True, metavar="ID")
+    seed = commands.add_parser("seed-samples", help="answer the suggested questions in advance")
+    seed.add_argument("--workspace", required=True, metavar="ID")
+    seed.add_argument("--file", type=Path, default=Path("samples/questions.json"))
     label = commands.add_parser("label", help="write questions and mark where their answers are")
     label.add_argument("--workspace", required=True, metavar="ID")
     label.add_argument("--set", required=True, choices=list(WANTED))

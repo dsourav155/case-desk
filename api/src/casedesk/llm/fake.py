@@ -41,6 +41,8 @@ def cited(label: str, quote: str, sentence: str) -> str:
 
 
 class FakeModel:
+    name = "fake"
+
     def __init__(self, script: Iterable[Turn | ModelError]) -> None:
         self._script = iter(script)
         self._obeyed = 0

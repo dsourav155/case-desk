@@ -10,7 +10,7 @@ from typing import Any
 import psycopg
 import pytest
 
-from casedesk.cli import Manifest
+from casedesk.cli import Manifest, read_questions
 from casedesk.db.jobs import claim
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -202,3 +202,87 @@ def test_the_sample_list_is_valid_and_credits_its_publisher() -> None:
     for document in manifest.documents:
         assert document.source_url.startswith("https://www.ntsb.gov/")
         assert document.name.startswith("NTSB ")
+
+
+SAID = "The runway was wet and the captain was tired."
+
+
+def questions(folder: Path, *asked: str) -> Path:
+    file = folder / "questions.json"
+    file.write_text(json.dumps(asked))
+    return file
+
+
+@pytest.fixture
+def talking(run: Run, workspace: str, tmp_path: Path) -> str:
+    """A workspace with a document that tells the fake model what to say about the runway."""
+    line = json.dumps({"c": [{"id": "S1", "q": "The runway was wet and"}], "s": "It was wet."})
+    text = f"{SAID}\nSAY {line}\n".encode()
+    (tmp_path / "talk.txt").write_bytes(text)
+    listed = {
+        "file": "talk.txt",
+        "name": "Talk",
+        "source_url": "https://example.com/talk.txt",
+        "sha256": hashlib.sha256(text).hexdigest(),
+    }
+    manifest = {"credit": "Example", "documents": [listed]}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert run("ingest", tmp_path, "--workspace", workspace).returncode == 0
+    return workspace
+
+
+def samples(db: psycopg.Connection) -> list[Any]:
+    return db.execute(
+        "SELECT id, question FROM app.answers WHERE is_sample AND expires_at = 'infinity'"
+        " AND cache_key IS NOT NULL ORDER BY id"
+    ).fetchall()
+
+
+def test_seed_samples_answers_the_listed_questions(
+    run: Run, db: psycopg.Connection, talking: str, tmp_path: Path
+) -> None:
+    file = questions(tmp_path, "Was the runway wet?", "Was the captain  tired?")
+    done = run("seed-samples", "--workspace", talking, "--file", file)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.count("It was wet.") == 2
+    assert '"The runway was wet and"' in done.stdout  # so that a person can check it
+    first = samples(db)
+    assert [question for _, question in first] == ["Was the runway wet?", "Was the captain tired?"]
+
+    # Again, with one question fewer: the old ones are replaced, not added to.
+    again = run(
+        "seed-samples", "--workspace", talking, "--file", questions(tmp_path, "Was the runway wet?")
+    )
+    assert again.returncode == 0
+    assert "reused" in again.stdout
+    [(id, question)] = samples(db)
+    assert question == "Was the runway wet?"
+    assert id not in {old for old, _ in first}
+
+
+def test_seed_samples_keeps_only_full_answers(
+    run: Run, db: psycopg.Connection, workspace: str, tmp_path: Path
+) -> None:
+    done = run("seed-samples", "--workspace", workspace, "--file", questions(tmp_path, "Why?"))
+    assert done.returncode == 1
+    assert "Why?: not_found" in done.stderr
+    assert db.execute("SELECT 1 FROM app.answers").fetchall() == []
+
+
+@pytest.mark.parametrize("content", ["{", "[]", '[""]', "[1]"])
+def test_seed_samples_explains_a_bad_list(
+    run: Run, workspace: str, tmp_path: Path, content: str
+) -> None:
+    file = tmp_path / "questions.json"
+    file.write_text(content)
+    done = run("seed-samples", "--workspace", workspace, "--file", file)
+    assert done.returncode == 1
+    assert "questions.json" in done.stderr
+    assert "Traceback" not in done.stderr
+    file.write_text('["Why?"]')
+    missing = run("seed-samples", "--workspace", "nope", "--file", file)
+    assert "no workspace nope" in missing.stderr
+
+
+def test_the_suggested_questions_are_valid() -> None:
+    assert 3 <= len(read_questions(SAMPLES / "questions.json")) <= 6

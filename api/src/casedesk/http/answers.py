@@ -1,18 +1,34 @@
-"""Asking a question. The answer arrives as events, one checked sentence at a time."""
+"""Asking a question, and reading one's own answers again.
+
+A new answer arrives as events, one checked sentence at a time.
+"""
 
 from collections.abc import AsyncIterable
 from contextlib import aclosing
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from pydantic import BaseModel, ConfigDict, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from casedesk.answer.service import Finished, Quote, Shown, Stage, Status, answer
-from casedesk.core.envelope import ErrorBody
+from casedesk.answer.service import (
+    Asker,
+    Finished,
+    Quote,
+    Shown,
+    Stage,
+    Status,
+    answer,
+    show_saved,
+)
+from casedesk.core.envelope import Envelope, ErrorBody, success
 from casedesk.core.errors import AppError
+from casedesk.core.ids import is_id
+from casedesk.db.repo import for_workspace
 from casedesk.http.access import Access, Allow
 from casedesk.http.auth import CurrentUser
+from casedesk.http.cursors import make_cursor, read_cursor
 from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
 from casedesk.http.failures import as_app_error
@@ -21,8 +37,11 @@ from casedesk.http.search import PassageView, Question, passage_view
 
 ASKS_A_MINUTE = 6  # for each user
 VISITOR_ASKS_A_DAY = 20
+VISITOR_KEEPS = timedelta(hours=24)
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/answers", tags=["answers"])
+
+type Reader = Annotated[Access, Depends(Allow("own_answers"))]
 
 
 class AskRequest(BaseModel):
@@ -52,9 +71,14 @@ class SentenceView(BaseModel):
 
 
 class DoneView(BaseModel):
+    answer_id: str | None = Field(
+        description="To read it again. None if it was not saved: a document that the model was"
+        " given was deleted meanwhile, or the database was not available."
+    )
     status: Status
     closest: list[PassageView]
     degraded: bool
+    cached: bool = Field(description="A copy of an earlier answer to the same question.")
 
 
 class StatusEvent(BaseModel):
@@ -75,6 +99,24 @@ class DoneEvent(BaseModel):
 class ErrorEvent(BaseModel):
     event: Literal["error"] = "error"
     data: ErrorBody
+
+
+class AnswerSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    question: str
+    status: Status
+    created_at: datetime
+
+
+class AnswerView(AnswerSummary):
+    sentences: list[SentenceView]
+
+
+class AnswerList(BaseModel):
+    items: list[AnswerSummary]
+    next_cursor: str | None
 
 
 class AnswerEvent(RootModel[StatusEvent | SentenceEvent | DoneEvent | ErrorEvent]):
@@ -111,17 +153,26 @@ def _citation(quote: Quote) -> CitationView:
     )
 
 
+def _sentence(shown: Shown) -> SentenceView:
+    citations = [_citation(quote) for quote in shown.quotes]
+    return SentenceView(ordinal=shown.ordinal, text=shown.text, citations=citations)
+
+
 def _event(what: Stage | Shown | Finished) -> StatusEvent | SentenceEvent | DoneEvent:
     match what:
         case Stage():
             return StatusEvent(data=StageView(stage=what.name))
         case Shown():
-            citations = [_citation(quote) for quote in what.quotes]
-            view = SentenceView(ordinal=what.ordinal, text=what.text, citations=citations)
-            return SentenceEvent(data=view)
+            return SentenceEvent(data=_sentence(what))
         case Finished():
             closest = [passage_view(passage, document) for passage, document in what.closest]
-            done = DoneView(status=what.status, closest=closest, degraded=what.degraded)
+            done = DoneView(
+                answer_id=what.answer_id,
+                status=what.status,
+                closest=closest,
+                degraded=what.degraded,
+                cached=what.cached,
+            )
             return DoneEvent(data=done)
 
 
@@ -145,14 +196,17 @@ async def ask(
     """Every sentence comes with quotes that were found in the documents, word for word.
 
     A refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.
-    If you stop reading, the model stops too.
+    If you stop reading, the model stops too, and nothing is saved.
     """
     state = request.app.state
+    days = timedelta(days=access.workspace.answer_retention_days)
+    asker = Asker(access.user.id, VISITOR_KEEPS if access.user.is_visitor else days)
     events = answer(
         state.pool,
         state.embedder,
         state.chat,
         access.workspace.id,
+        asker,
         body.question,
         request_id=request_id,
     )
@@ -164,3 +218,48 @@ async def ask(
         shown = as_app_error(error)
         request.state.failure = (shown.code, error)  # for the log
         yield _send(ErrorEvent(data=ErrorBody(code=shown.code, message=shown.message)))
+
+
+@router.get("", summary="List your answers", responses=errors(*IN_WORKSPACE))
+async def list_mine(
+    request: Request,
+    access: Reader,
+    request_id: RequestId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: str | None = None,
+) -> Envelope[AnswerList]:
+    """Only your own, newest first. Pass next_cursor as cursor to get the next part."""
+    before = read_cursor(cursor) if cursor is not None else None
+    async with request.app.state.pool.connection() as connection:
+        repo = for_workspace(connection, access.workspace.id)
+        found = await repo.list_answers(access.user.id, before=before, limit=limit + 1)
+    more, found = len(found) > limit, found[:limit]
+    next_cursor = make_cursor(found[-1].created_at, found[-1].id) if more else None
+    items = [AnswerSummary.model_validate(saved) for saved in found]
+    return success(AnswerList(items=items, next_cursor=next_cursor), request_id)
+
+
+@router.get("/{answer_id}", summary="Get one of your answers", responses=errors(*IN_WORKSPACE))
+async def get_one(
+    request: Request, access: Reader, request_id: RequestId, answer_id: str
+) -> Envelope[AnswerView]:
+    """Someone else's answer is not found, even for the owner of the workspace."""
+    if not is_id(answer_id):
+        raise AppError("NOT_FOUND")
+    async with request.app.state.pool.connection() as connection:
+        repo = for_workspace(connection, access.workspace.id)
+        saved = await repo.get_answer(access.user.id, answer_id)
+        if saved is None:
+            raise AppError("NOT_FOUND")
+        try:
+            shown = await show_saved(repo, saved)
+        except KeyError:  # deleted this very moment, together with its document
+            raise AppError("NOT_FOUND") from None
+    view = AnswerView(
+        id=saved.id,
+        question=saved.question,
+        status=saved.status,  # type: ignore[arg-type]  # pydantic checks it
+        created_at=saved.created_at,
+        sentences=[_sentence(sentence) for sentence in shown],
+    )
+    return success(view, request_id)

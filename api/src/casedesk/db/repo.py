@@ -5,10 +5,13 @@ Every query filters by the workspace, so an id from another workspace finds noth
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 
 from psycopg import AsyncConnection
-from psycopg.rows import class_row
+from psycopg.rows import class_row, dict_row
+
+from casedesk.core.ids import new_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +88,56 @@ class Answer:
     question: str
     status: str
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SavedQuote:
+    document_id: str
+    page: int
+    start_offset: int
+    end_offset: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class SavedSentence:
+    text: str
+    quotes: tuple[SavedQuote, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SavedAnswer(Answer):
+    sentences: list[SavedSentence]
+    document_ids: list[str]  # all that the model was given, cited or not
+
+
+@dataclass(frozen=True, slots=True)
+class NewAnswer:
+    id: str
+    user_id: str
+    question: str
+    status: str
+    model: str
+    sentences: Sequence[SavedSentence]
+    document_ids: Sequence[str]  # all that the model was given, cited or not
+    cache_key: bytes | None  # None: never reused
+    keep: timedelta | None  # None: a sample, kept until it is replaced
+
+
+# One statement, so an answer that is being deleted is read whole or not at all.
+_SAVED_ANSWER = """
+    SELECT a.id, a.mode, a.question, a.status, a.created_at,
+        (SELECT coalesce(jsonb_agg(jsonb_build_object('text', s.text, 'quotes',
+            (SELECT jsonb_agg(jsonb_build_object('document_id', c.document_id, 'page', c.page,
+                'start_offset', c.start_offset, 'end_offset', c.end_offset, 'text', c.quote)
+                ORDER BY c.id)
+            FROM app.citations c WHERE c.answer_id = a.id AND c.ordinal = s.ordinal)
+        ) ORDER BY s.ordinal), '[]')
+        FROM app.answer_sentences s WHERE s.answer_id = a.id) AS sentences,
+        ARRAY(SELECT document_id FROM app.answer_documents WHERE answer_id = a.id
+            ORDER BY document_id) AS document_ids
+    FROM app.answers a WHERE a.workspace_id = %(workspace)s AND a.expires_at > now()
+"""
 
 
 class Repo:
@@ -343,26 +396,131 @@ class Repo:
             )
             return await cursor.fetchall()
 
-    async def get_answer(self, user_id: str, answer_id: str) -> Answer | None:
-        """Only the person who asked can see an answer, and only until it expires."""
-        async with self._connection.cursor(row_factory=class_row(Answer)) as cursor:
-            await cursor.execute(
-                "SELECT id, mode, question, status, created_at FROM app.answers"
-                " WHERE workspace_id = %s AND user_id = %s AND id = %s AND expires_at > now()",
-                (self._workspace_id, user_id, answer_id),
-            )
-            return await cursor.fetchone()
+    async def get_content_version(self) -> int:
+        """Goes up whenever a document becomes ready or is deleted."""
+        cursor = await self._connection.execute(
+            "SELECT content_version FROM app.workspaces WHERE id = %s", (self._workspace_id,)
+        )
+        row = await cursor.fetchone()
+        return row[0] if row else 0
 
-    async def list_answers(self, user_id: str) -> list[Answer]:
-        """The person's own unexpired answers, newest first."""
+    async def save_answer(self, answer: NewAnswer) -> bool:
+        """Saves all of it. False, and nothing saved, if a supplied document is gone."""
+        async with self._connection.transaction():
+            # Locked first, in a fixed order: a deletion either finds this answer or stops it.
+            documents = await self._connection.execute(
+                "SELECT id FROM app.documents WHERE workspace_id = %s AND id = ANY(%s)"
+                " ORDER BY id FOR KEY SHARE",
+                (self._workspace_id, list(answer.document_ids)),
+            )
+            if documents.rowcount < len(set(answer.document_ids)):
+                return False
+            await self._connection.execute(
+                "INSERT INTO app.answers (id, workspace_id, user_id, mode, question, status,"
+                " cache_key, is_sample, model, expires_at) VALUES (%s, %s, %s, 'documents', %s, %s,"
+                " %s, %s, %s, coalesce(now() + %s::interval, 'infinity'))",
+                (
+                    answer.id,
+                    self._workspace_id,
+                    answer.user_id,
+                    answer.question,
+                    answer.status,
+                    answer.cache_key,
+                    answer.keep is None,
+                    answer.model,
+                    answer.keep,
+                ),
+            )
+            quotes = [(n, q) for n, s in enumerate(answer.sentences, 1) for q in s.quotes]
+            ids = sorted(new_id() for _ in quotes)  # so that sorting by id keeps their order
+            async with self._connection.cursor() as cursor:
+                await cursor.executemany(
+                    "INSERT INTO app.answer_sentences (answer_id, ordinal, text)"
+                    " VALUES (%s, %s, %s)",
+                    [(answer.id, n, s.text) for n, s in enumerate(answer.sentences, 1)],
+                )
+                await cursor.executemany(
+                    "INSERT INTO app.citations (id, answer_id, ordinal, quote, document_id, page,"
+                    " start_offset, end_offset) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    [
+                        (
+                            id,
+                            answer.id,
+                            n,
+                            q.text,
+                            q.document_id,
+                            q.page,
+                            q.start_offset,
+                            q.end_offset,
+                        )
+                        for id, (n, q) in zip(ids, quotes, strict=True)
+                    ],
+                )
+                await cursor.executemany(
+                    "INSERT INTO app.answer_documents (answer_id, document_id) VALUES (%s, %s)",
+                    [(answer.id, id) for id in sorted(set(answer.document_ids))],
+                )
+            return True
+
+    async def find_reusable(self, cache_key: bytes) -> SavedAnswer | None:
+        """Anyone's answer in this workspace. Copy it for the asker, and never show whose it was."""
+        return await self._find_answer(
+            " AND a.cache_key = %(key)s ORDER BY a.is_sample DESC, a.created_at DESC LIMIT 1",
+            {"key": cache_key},
+        )
+
+    async def get_answer(self, user_id: str, answer_id: str) -> SavedAnswer | None:
+        """Only the person who asked can see an answer, and only until it expires."""
+        return await self._find_answer(
+            " AND a.user_id = %(user)s AND a.id = %(id)s", {"user": user_id, "id": answer_id}
+        )
+
+    async def _find_answer(self, which: str, values: dict[str, object]) -> SavedAnswer | None:
+        async with self._connection.cursor(row_factory=dict_row) as cursor:
+            await cursor.execute(
+                _SAVED_ANSWER + which,  # both parts are fixed text
+                {"workspace": self._workspace_id, **values},
+            )
+            row: dict[str, Any] | None = await cursor.fetchone()
+        if row is None:
+            return None
+        sentences = [
+            SavedSentence(s["text"], tuple(SavedQuote(**quote) for quote in s["quotes"]))
+            for s in row.pop("sentences")
+        ]
+        return SavedAnswer(**row, sentences=sentences)
+
+    async def list_answers(
+        self,
+        user_id: str,
+        *,
+        before: tuple[datetime, str] | None = None,
+        limit: int | None = None,
+    ) -> list[Answer]:
+        """The person's own unexpired answers, newest first. `before` is the last one seen."""
+        time, id = before or (None, None)
         async with self._connection.cursor(row_factory=class_row(Answer)) as cursor:
             await cursor.execute(
                 "SELECT id, mode, question, status, created_at FROM app.answers"
-                " WHERE workspace_id = %s AND user_id = %s AND expires_at > now()"
-                " ORDER BY created_at DESC, id DESC",
-                (self._workspace_id, user_id),
+                " WHERE workspace_id = %(workspace)s AND user_id = %(user)s AND expires_at > now()"
+                " AND (%(time)s::timestamptz IS NULL OR (created_at, id) < (%(time)s, %(id)s))"
+                " ORDER BY created_at DESC, id DESC LIMIT %(limit)s",
+                {
+                    "workspace": self._workspace_id,
+                    "user": user_id,
+                    "time": time,
+                    "id": id,
+                    "limit": limit,
+                },
             )
             return await cursor.fetchall()
+
+    async def remove_samples(self, keep: Sequence[str]) -> None:
+        """Deletes the workspace's sample answers, except the ones listed."""
+        await self._connection.execute(
+            "DELETE FROM app.answers WHERE workspace_id = %s AND is_sample AND id <> ALL(%s)",
+            (self._workspace_id, list(keep)),
+        )
 
 
 def for_workspace(connection: AsyncConnection, workspace_id: str) -> Repo:

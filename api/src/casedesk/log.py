@@ -24,6 +24,7 @@ FIELDS = (
     "sentences",
     "repeated",
     "rejected",
+    "cached",
     "embed_ms",
     "search_ms",
     "first_sentence_ms",

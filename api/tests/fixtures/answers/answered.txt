@@ -14,5 +14,5 @@ event: sentence
 data: {"ordinal":2,"text":"The captain declared an emergency.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Report","page":2,"start_offset":62,"end_offset":95,"quote":"The captain declared an emergency","original_url":"https://example.org/a#page=2"}]}
 
 event: done
-data: {"status":"answered","closest":[],"degraded":false}
+data: {"answer_id":"01JZ0000000000000000000003","status":"answered","closest":[],"degraded":false,"cached":false}
 

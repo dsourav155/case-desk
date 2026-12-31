@@ -1666,7 +1666,7 @@
           "answers"
         ],
         "summary": "Ask a question",
-        "description": "Every sentence comes with quotes that were found in the documents, word for word.\n\nA refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.\nIf you stop reading, the model stops too.",
+        "description": "Every sentence comes with quotes that were found in the documents, word for word.\n\nA refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.\nIf you stop reading, the model stops too, and nothing is saved.",
         "operationId": "answers_ask",
         "security": [
           {
@@ -1901,6 +1901,425 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "answers"
+        ],
+        "summary": "List your answers",
+        "description": "Only your own, newest first. Pass next_cursor as cursor to get the next part.",
+        "operationId": "answers_list_mine",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AnswerList_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/answers/{answer_id}": {
+      "get": {
+        "tags": [
+          "answers"
+        ],
+        "summary": "Get one of your answers",
+        "description": "Someone else's answer is not found, even for the owner of the workspace.",
+        "operationId": "answers_get_one",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Answer Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AnswerView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -1923,6 +2342,98 @@
         ],
         "title": "AnswerEvent",
         "description": "One event. `event` is its name and `data` is JSON."
+      },
+      "AnswerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "AnswerList"
+      },
+      "AnswerSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/casedesk__answer__service__Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "status",
+          "created_at"
+        ],
+        "title": "AnswerSummary"
+      },
+      "AnswerView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/casedesk__answer__service__Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SentenceView"
+            },
+            "type": "array",
+            "title": "Sentences"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "status",
+          "created_at",
+          "sentences"
+        ],
+        "title": "AnswerView"
       },
       "AskRequest": {
         "properties": {
@@ -2148,6 +2659,18 @@
       },
       "DoneView": {
         "properties": {
+          "answer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Id",
+            "description": "To read it again. None if it was not saved: a document that the model was given was deleted meanwhile, or the database was not available."
+          },
           "status": {
             "$ref": "#/components/schemas/casedesk__answer__service__Status"
           },
@@ -2161,15 +2684,78 @@
           "degraded": {
             "type": "boolean",
             "title": "Degraded"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "description": "A copy of an earlier answer to the same question."
           }
         },
         "type": "object",
         "required": [
+          "answer_id",
           "status",
           "closest",
-          "degraded"
+          "degraded",
+          "cached"
         ],
         "title": "DoneView"
+      },
+      "Envelope_AnswerList_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AnswerList"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[AnswerList]"
+      },
+      "Envelope_AnswerView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AnswerView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[AnswerView]"
       },
       "Envelope_DocumentList_": {
         "properties": {

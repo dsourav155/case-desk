@@ -37,6 +37,11 @@ class ModelCutOff(ModelError):
 
 
 class ChatModel(Protocol):
+    @property
+    def name(self) -> str:
+        """Which model it is. Saved answers are only reused for the same one."""
+        ...
+
     def stream(self, messages: Sequence[Message], max_tokens: int) -> AsyncGenerator[str | Usage]:
         """Pieces of text, then the usage if the provider reports it.
 

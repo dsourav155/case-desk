@@ -100,7 +100,7 @@ class OpenAIChat:
             max_retries=0,
             timeout=openai.Timeout(seconds, connect=CONNECT_SECONDS),
         )
-        self._model = model
+        self.name = model
         self._first_seconds = first_seconds
         self._seconds = seconds
 
@@ -192,11 +192,11 @@ class OpenAIChat:
 
     def _body(self, messages: Sequence[Message], max_tokens: int) -> dict[str, object]:
         return {
-            "model": self._model,
+            "model": self.name,
             "messages": [asdict(message) for message in messages],
             "max_tokens": max_tokens,
             "temperature": 0,
-        } | LITTLE_REASONING.get(self._model, {})
+        } | LITTLE_REASONING.get(self.name, {})
 
 
 @asynccontextmanager

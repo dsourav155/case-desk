@@ -5,6 +5,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
 from contextlib import aclosing
+from datetime import timedelta
 from itertools import repeat
 from pathlib import Path
 from threading import Thread
@@ -16,10 +17,11 @@ import pytest
 import uvicorn
 from starlette.testclient import TestClient
 
-from casedesk.answer.service import Shown, answer
+from casedesk.answer.service import Asker, Finished, Shown, answer
 from casedesk.config import load_settings
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
+from casedesk.db.repo import Repo
 from casedesk.db.search import search
 from casedesk.http.app import create_app
 from casedesk.llm.client import Message, ModelBusy, ModelCutOff, ModelError, Usage
@@ -36,6 +38,7 @@ from casedesk.log import setup_logging
 from tests.key_server import Signer, serve
 
 SIGNER = Signer()
+ANN = Asker("ann", timedelta(days=1))
 SAVED = Path(__file__).parents[1] / "fixtures" / "answers"
 # The first page is 60 characters, so the second starts at 61, inside the passage.
 FIRST_PAGE = "The runway was wet. The left engine oil pressure dropped to 9"
@@ -160,7 +163,11 @@ def test_checked_sentences_in_order(client: TestClient, place: str, report: str)
         },
     )
     assert second[1]["ordinal"] == 2
-    assert done == ("done", {"status": "answered", "closest": [], "degraded": False})
+    assert done[1].pop("answer_id")
+    assert done == (
+        "done",
+        {"status": "answered", "closest": [], "degraded": False, "cached": False},
+    )
     [[_, asked]] = model.sent
     assert "Was the runway wet?" in asked.content
 
@@ -197,8 +204,9 @@ def test_nothing_left_means_not_found(
 
 def test_the_model_is_not_asked_without_passages(client: TestClient, place: str) -> None:
     model = script(client)
-    closing = ("done", {"status": "not_found", "closest": [], "degraded": False})
-    assert events(ask(client, place)) == [*stages("searching"), closing]
+    *before, (name, done) = events(ask(client, place))
+    assert before == stages("searching")
+    assert (name, done["status"], done["closest"]) == ("done", "not_found", [])
     assert model.sent == []
 
 
@@ -223,6 +231,8 @@ def test_repeats_are_left_out(client: TestClient, place: str, report: str) -> No
 class Breaks:
     """Writes a text and then fails."""
 
+    name = "fake"
+
     def __init__(self, text: str, error: Exception) -> None:
         self.text, self.error = text, error
 
@@ -242,7 +252,7 @@ def test_a_failure_halfway_leaves_an_incomplete_answer(
     app.state.chat = Breaks(OIL + CAPTAIN[:40], error)
     *_, sentence, done = events(ask(client, place))
     assert sentence[0] == "sentence"
-    assert done == ("done", {"status": "incomplete", "closest": [], "degraded": False})
+    assert (done[0], done[1]["status"], done[1]["closest"]) == ("done", "incomplete", [])
 
 
 @pytest.mark.parametrize(
@@ -342,7 +352,7 @@ def test_only_counts_are_logged(
     }
     assert answered["search_ms"] <= answered["first_sentence_ms"] <= answered["total_ms"]
     assert answered["request_id"] == reply.headers["x-request-id"]
-    ask(client, place)
+    ask(client, place, "Another question about the runway")  # the first would be reused
     last = json.loads(stream.getvalue().splitlines()[-1])
     assert (last["event"], last["status"], last["code"]) == ("request", 200, "MODEL_BUSY")
     for private in ("runway", "oil", "Report", "secret", "Hello", "slept"):
@@ -354,6 +364,7 @@ SAMPLES = {
     "not_found": Reply(NOTHING_FOUND),
     "incomplete": Breaks(OIL, ModelError()),
     "error": Breaks("", ModelBusy()),
+    "cached": Reply(OIL),
 }
 
 
@@ -365,9 +376,13 @@ def test_the_saved_events_are_up_to_date(
     turn = SAMPLES[name]
     app: Any = client.app
     app.state.chat = FakeModel([turn]) if isinstance(turn, Reply) else turn
+    if name == "cached":
+        ask(client, place)
     text = ask(client, place).text.replace(report, "01JZ0000000000000000000001")
     for (passage,) in db.execute("SELECT id FROM app.passages"):
         text = text.replace(passage, "01JZ0000000000000000000002")
+    for (saved,) in db.execute("SELECT id FROM app.answers"):
+        text = text.replace(saved, "01JZ0000000000000000000003")
     assert text == (SAVED / f"{name}.txt").read_text()
 
 
@@ -434,7 +449,7 @@ async def test_no_connection_is_held_while_the_model_writes(
 ) -> None:
     model = Endless()
     async with open_pool(address("api")) as pool:
-        reading = answer(pool, FakeEmbedder(), model, place, "runway", request_id="r")
+        reading = answer(pool, FakeEmbedder(), model, place, ANN, "runway", request_id="r")
         async with aclosing(reading):
             async for what in reading:
                 if isinstance(what, Shown):
@@ -459,7 +474,312 @@ async def test_a_document_deleted_during_the_search(
     monkeypatch.setattr("casedesk.answer.service.search", then_delete)
     async with open_pool(address("api")) as pool:
         reading = answer(
-            pool, FakeEmbedder(), FakeModel(repeat(Obey())), place, "runway", request_id="r"
+            pool, FakeEmbedder(), FakeModel(repeat(Obey())), place, ANN, "runway", request_id="r"
         )
         names = [type(what).__name__ async for what in reading]
     assert names == ["Stage", "Finished"]
+
+
+def rows(db: psycopg.Connection, columns: str = "id") -> list[tuple[Any, ...]]:
+    return db.execute(f"SELECT {columns} FROM app.answers ORDER BY created_at, id").fetchall()  # noqa: S608
+
+
+def become(client: TestClient, user: str, *, visitor: bool = False) -> None:
+    client.headers["authorization"] = f"Bearer {SIGNER.token(user, visitor=visitor)}"
+
+
+def said(reply: httpx2.Response) -> list[Any]:
+    return [data for name, data in events(reply) if name == "sentence"]
+
+
+def done(reply: httpx2.Response) -> Any:
+    name, data = events(reply)[-1]
+    assert name == "done"
+    return data
+
+
+def test_an_answer_can_be_read_again(client: TestClient, place: str, report: str) -> None:
+    both = [{"id": "S1", "q": "The captain declared an emergency"}, {"id": "S1", "q": "9"}]
+    both[1]["q"] = "engine oil pressure dropped to 9"
+    script(client, Reply(OIL + json.dumps({"c": both, "s": "An emergency was declared."}) + "\n"))
+    reply = ask(client, place, "Was  the runway wet?")
+    id = done(reply)["answer_id"]
+    found = client.get(f"/v1/workspaces/{place}/answers/{id}").json()["data"]
+    assert found.pop("created_at")
+    assert found == {
+        "id": id,
+        "question": "Was the runway wet?",
+        "status": "answered",
+        "sentences": said(reply),
+    }
+    assert len(found["sentences"][1]["citations"]) == 2
+
+
+def test_answers_are_private_to_the_asker(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    script(client, Reply(OIL))
+    id = done(ask(client, place))["answer_id"]
+    path = f"/v1/workspaces/{place}/answers"
+    other = new_id()
+    db.execute("INSERT INTO app.workspaces (id, name, is_sample) VALUES (%s, 'B', true)", (other,))
+    assert client.get(f"/v1/workspaces/{other}/answers/{id}").status_code == 404
+    for user, visitor in (("bob", False), ("eve", True)):
+        become(client, user, visitor=visitor)
+        assert client.get(f"{path}/{id}").status_code == 404
+        assert client.get(path).json()["data"]["items"] == []
+    for wrong in ("x", "%00", new_id()):
+        assert client.get(f"{path}/{wrong}").status_code == 404
+
+
+def test_own_answers_are_listed_in_parts(client: TestClient, place: str) -> None:
+    script(client)
+    for n in range(3):
+        ask(client, place, f"Question {n}")
+    path = f"/v1/workspaces/{place}/answers"
+    first = client.get(path, params={"limit": 2}).json()["data"]
+    assert [item["question"] for item in first["items"]] == ["Question 2", "Question 1"]
+    assert first["items"][0].keys() == {"id", "question", "status", "created_at"}
+    rest = client.get(path, params={"limit": 2, "cursor": first["next_cursor"]}).json()["data"]
+    assert [item["question"] for item in rest["items"]] == ["Question 0"]
+    assert rest["next_cursor"] is None
+    assert client.get(path, params={"cursor": "x"}).status_code == 422
+
+
+def test_a_repeated_question_is_not_asked_again(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    script(client, Reply(OIL + CAPTAIN))  # one turn, so a second call would fail
+    first = ask(client, place, "Was the runway wet?")
+    become(client, "bob")
+    second = ask(client, place, "was the  RUNWAY wet?,")
+    assert events(second)[0] == stages("searching")[0]
+    assert said(second) == said(first)
+    assert done(second) | {"answer_id": ""} == {
+        "answer_id": "",
+        "status": "answered",
+        "closest": [],
+        "degraded": False,
+        "cached": True,
+    }
+    # Bob's copy is Bob's own, in Bob's own words, and can itself be reused.
+    assert rows(db, "id, user_id, question, model") == [
+        (done(first)["answer_id"], "ann", "Was the runway wet?", "fake"),
+        (done(second)["answer_id"], "bob", "was the RUNWAY wet?,", "fake"),
+    ]
+    path = f"/v1/workspaces/{place}/answers/{done(second)['answer_id']}"
+    assert client.get(path).json()["data"]["sentences"] == said(first)
+    db.execute("DELETE FROM app.answers WHERE user_id = 'ann'")
+    assert done(ask(client, place))["cached"]
+
+
+def new_version(client: TestClient, db: psycopg.Connection, _: pytest.MonkeyPatch) -> None:
+    db.execute("UPDATE app.workspaces SET content_version = content_version + 1")
+
+
+def new_model(client: TestClient, db: psycopg.Connection, _: pytest.MonkeyPatch) -> None:
+    app: Any = client.app
+    app.state.chat.name = "another"
+
+
+def new_prompt(client: TestClient, db: psycopg.Connection, patch: pytest.MonkeyPatch) -> None:
+    patch.setattr("casedesk.answer.service.VERSION", "another")
+
+
+def expired(client: TestClient, db: psycopg.Connection, _: pytest.MonkeyPatch) -> None:
+    db.execute("UPDATE app.answers SET expires_at = now()")
+
+
+@pytest.mark.parametrize("change", [new_version, new_model, new_prompt, expired])
+def test_asked_again_after_a_change(
+    client: TestClient,
+    db: psycopg.Connection,
+    place: str,
+    report: str,
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[..., None],
+) -> None:
+    model = script(client, Reply(OIL), Reply(OIL))
+    ask(client, place)
+    change(client, db, monkeypatch)
+    assert not done(ask(client, place))["cached"]
+    assert len(model.sent) == 2
+
+
+def test_other_questions_and_workspaces_get_their_own_answer(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    other = new_id()
+    db.execute("INSERT INTO app.workspaces (id, name, is_sample) VALUES (%s, 'B', true)", (other,))
+    twin = add(db, other, "Report")
+    script(client, Reply(OIL), Reply(OIL), Reply(OIL))
+    ask(client, place)
+    assert not done(ask(client, place, "Was the runway dry?"))["cached"]
+    reply = ask(client, other)
+    assert not done(reply)["cached"]
+    assert said(reply)[0]["citations"][0]["document_id"] == twin
+
+
+@pytest.mark.parametrize("name", ["not_found", "incomplete", "degraded"])
+def test_only_full_answers_are_reused(
+    client: TestClient, db: psycopg.Connection, place: str, report: str, name: str
+) -> None:
+    app: Any = client.app
+
+    class NoEmbedder:
+        async def embed(self, texts: Sequence[str]) -> Any:
+            raise ModelError
+
+    if name == "degraded":
+        app.state.embedder = NoEmbedder()
+    for _ in range(2):
+        app.state.chat = (
+            Breaks(OIL, ModelError())
+            if name == "incomplete"
+            else FakeModel([Reply(NOTHING_FOUND if name == "not_found" else OIL)])
+        )
+        assert not done(ask(client, place))["cached"]
+    status = "answered" if name == "degraded" else name
+    assert rows(db, "status, cache_key") == [(status, None)] * 2
+
+
+def test_answers_expire(client: TestClient, db: psycopg.Connection, place: str) -> None:
+    script(client)
+    db.execute("UPDATE app.workspaces SET answer_retention_days = 7")
+    ask(client, place)
+    become(client, "eve", visitor=True)
+    ask(client, place)
+    kept = rows(db, "expires_at - created_at, is_sample")
+    assert [(round(time.total_seconds() / 3600), sample) for time, sample in kept] == [
+        (7 * 24, False),
+        (24, False),
+    ]
+
+
+def test_every_supplied_document_is_noted(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    other = add(db, place, "Not cited")
+    script(client, Reply(OIL))
+    ask(client, place)
+    noted = db.execute("SELECT document_id FROM app.answer_documents").fetchall()
+    assert {id for (id,) in noted} == {report, other}
+
+
+class Meanwhile(FakeModel):
+    """Something happens while it writes."""
+
+    def __init__(self, happens: Callable[[], object]) -> None:
+        super().__init__([Reply(OIL)])
+        self.happens = happens
+
+    async def stream(
+        self, messages: Sequence[Message], max_tokens: int
+    ) -> AsyncGenerator[str | Usage]:
+        async for piece in super().stream(messages, max_tokens):
+            yield piece
+        self.happens()
+
+
+def test_nothing_is_saved_if_a_document_is_deleted_meanwhile(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    """Even one that is not cited, because the wording may come from it."""
+    other = add(db, place, "Not cited")
+    app: Any = client.app
+    app.state.chat = Meanwhile(
+        lambda: db.execute("DELETE FROM app.documents WHERE id = %s", (other,))
+    )
+    reply = ask(client, place)
+    assert len(said(reply)) == 1
+    assert (done(reply)["status"], done(reply)["answer_id"]) == ("answered", None)
+    for table in ("answers", "answer_sentences", "citations", "answer_documents"):
+        assert not db.execute(f"SELECT 1 FROM app.{table}").fetchall()  # noqa: S608
+
+
+def test_a_document_added_meanwhile_makes_it_ask_again(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    app: Any = client.app
+    app.state.chat = Meanwhile(
+        lambda: db.execute("UPDATE app.workspaces SET content_version = content_version + 1")
+    )
+    ask(client, place)
+    script(client, Reply(OIL))
+    assert not done(ask(client, place))["cached"]
+
+
+def test_an_old_answer_is_not_reused_once_its_document_is_gone(
+    client: TestClient,
+    db: psycopg.Connection,
+    place: str,
+    report: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deleted between finding the old answer and copying it."""
+    find = Repo.find_reusable
+
+    async def then_delete(repo: Repo, key: bytes) -> Any:
+        found = await find(repo, key)
+        db.execute("DELETE FROM app.answers")
+        db.execute("DELETE FROM app.documents")
+        return found
+
+    script(client, Reply(OIL))
+    ask(client, place)
+    monkeypatch.setattr(Repo, "find_reusable", then_delete)
+    reply = ask(client, place)
+    assert said(reply) == []
+    assert (done(reply)["status"], done(reply)["cached"]) == ("not_found", False)
+
+
+def test_an_answer_deleted_while_it_is_read_is_not_found(
+    client: TestClient,
+    db: psycopg.Connection,
+    place: str,
+    report: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    find = Repo.get_answer
+
+    async def then_delete(repo: Repo, user_id: str, answer_id: str) -> Any:
+        found = await find(repo, user_id, answer_id)
+        db.execute("DELETE FROM app.answers")
+        db.execute("DELETE FROM app.documents")
+        return found
+
+    script(client, Reply(OIL))
+    id = done(ask(client, place))["answer_id"]
+    monkeypatch.setattr(Repo, "get_answer", then_delete)
+    assert client.get(f"/v1/workspaces/{place}/answers/{id}").status_code == 404
+
+
+def test_a_failure_to_save_does_not_spoil_the_answer(
+    client: TestClient,
+    db: psycopg.Connection,
+    place: str,
+    report: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fails(*_: object) -> bool:
+        raise psycopg.OperationalError("secret")
+
+    monkeypatch.setattr(Repo, "save_answer", fails)
+    script(client, Reply(OIL))
+    reply = ask(client, place)
+    assert len(said(reply)) == 1
+    assert (done(reply)["status"], done(reply)["answer_id"]) == ("answered", None)
+
+
+async def test_nothing_is_saved_if_the_reader_leaves(
+    address: Callable[[str], str], db: psycopg.Connection, place: str, report: str
+) -> None:
+    async with open_pool(address("api")) as pool:
+        for leave_at, expected in ((Shown, 0), (Finished, 1)):
+            model = FakeModel([Reply(OIL)])
+            reading = answer(pool, FakeEmbedder(), model, place, ANN, "runway", request_id="r")
+            async with aclosing(reading):
+                async for what in reading:
+                    if isinstance(what, leave_at):
+                        break
+            assert len(rows(db)) == expected

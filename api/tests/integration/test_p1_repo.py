@@ -4,16 +4,28 @@ Workspaces "a" and "b" hold the same kinds of rows. Each query runs through a's 
 must find something, and through b's handle with a's ids, where it must find nothing.
 """
 
+import asyncio
 import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import psycopg
 import pytest
 
 from casedesk.db import repo
 from casedesk.db.pool import open_pool
-from casedesk.db.repo import NewDocument, NewPassage, Page, Repo, for_workspace
+from casedesk.db.repo import (
+    NewAnswer,
+    NewDocument,
+    NewPassage,
+    Page,
+    Repo,
+    SavedQuote,
+    SavedSentence,
+    for_workspace,
+)
 
 NOW = datetime.now(UTC)
 
@@ -45,6 +57,7 @@ async def db(address: Callable[[str], str]) -> AsyncIterator[psycopg.AsyncConnec
             )
         await for_workspace(connection, "a").add_document(document("a"), PAGES)
         await add_answer(connection, "answer-a", "a", "user-a")
+        await connection.execute("UPDATE app.answers SET is_sample = true")
         yield connection
 
 
@@ -92,6 +105,38 @@ async def built_in(repo: Repo) -> object:
     return await repo.search_built_in("word", 50)
 
 
+KEY = b"k" * 32
+
+
+def answer(name: str, document_id: str, **changes: Any) -> NewAnswer:
+    quotes = (SavedQuote(document_id, 1, 0, 3, "One"), SavedQuote(document_id, 2, 4, 7, "Two"))
+    sentences = [SavedSentence("First.", quotes), SavedSentence("Second.", quotes[::-1])]
+    new = NewAnswer(
+        id=f"new-{name}",
+        user_id=f"user-{name}",
+        question="Which?",
+        status="answered",
+        model="fake",
+        sentences=sentences,
+        document_ids=[document_id],
+        cache_key=KEY,
+        keep=timedelta(days=1),
+    )
+    return replace(new, **changes)
+
+
+async def reusable(repo: Repo) -> object:
+    """Also saves an answer in a first."""
+    await repo.save_answer(answer("a", "doc-a"))
+    return await repo.find_reusable(KEY)
+
+
+async def version(repo: Repo) -> object:
+    """Also makes a's document ready first, which makes its version 1."""
+    await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One")])
+    return await repo.get_content_version()
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -107,6 +152,8 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "search_built_in": built_in,
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
+    "find_reusable": reusable,
+    "get_content_version": version,
 }
 
 
@@ -124,9 +171,20 @@ async def b_saves_passages_for_a_document_of_a(b: Repo) -> None:
     assert not await b.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One")])
 
 
+async def b_saves_an_answer_from_a_document_of_a(b: Repo) -> None:
+    assert not await b.save_answer(answer("b", "doc-a"))
+    assert not await b.list_answers("user-b")
+
+
+async def b_removes_all_samples(b: Repo) -> None:
+    await b.remove_samples(keep=[])
+
+
 WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "add_document": [b_adds_the_same_file, b_reuses_a_document_id],
     "save_passages": [b_saves_passages_for_a_document_of_a],
+    "save_answer": [b_saves_an_answer_from_a_document_of_a],
+    "remove_samples": [b_removes_all_samples],
 }
 
 
@@ -244,3 +302,61 @@ async def test_pool_opens_while_the_database_is_down() -> None:
         with pytest.raises(psycopg.OperationalError):
             async with pool.connection():
                 pass
+
+
+async def test_saved_answer_reads_back(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    new = answer("a", "doc-a")
+    assert await a.save_answer(new)
+    saved = await a.get_answer("user-a", "new-a")
+    assert saved
+    assert saved.sentences == new.sentences  # quotes too, in the same order
+    assert (saved.document_ids, saved.question, saved.status) == (["doc-a"], "Which?", "answered")
+    assert await a.find_reusable(KEY) == saved
+    assert await a.find_reusable(b"x" * 32) is None
+    # One without any sentence.
+    assert await a.save_answer(answer("c", "doc-a", sentences=[], document_ids=[], cache_key=None))
+    empty = await a.get_answer("user-c", "new-c")
+    assert empty
+    assert (empty.sentences, empty.document_ids) == ([], [])
+
+
+async def test_samples_never_expire_and_are_reused_first(db: psycopg.AsyncConnection) -> None:
+    a = for_workspace(db, "a")
+    assert await a.save_answer(answer("sample", "doc-a", keep=None))
+    assert await a.save_answer(answer("later", "doc-a"))
+    found = await db.execute(
+        "SELECT id, is_sample, expires_at = 'infinity' FROM app.answers WHERE cache_key = %s"
+        " ORDER BY id",
+        (KEY,),
+    )
+    assert await found.fetchall() == [("new-later", False, False), ("new-sample", True, True)]
+    reused = await a.find_reusable(KEY)
+    assert reused
+    assert reused.id == "new-sample"
+    await a.remove_samples(keep=["new-sample"])
+    left = await db.execute("SELECT id FROM app.answers WHERE workspace_id = 'a' ORDER BY id")
+    assert await left.fetchall() == [("new-later",), ("new-sample",)]  # not the old "answer-a"
+
+
+async def test_saving_waits_for_a_deletion_and_then_saves_nothing(
+    address: Callable[[str], str],
+) -> None:
+    async with (
+        await psycopg.AsyncConnection.connect(address("api"), autocommit=True) as one,
+        await psycopg.AsyncConnection.connect(address("api"), autocommit=True) as two,
+    ):
+        await one.execute("INSERT INTO app.workspaces (id, name) VALUES ('a', 'a')")
+        try:
+            await for_workspace(one, "a").add_document(document("a"), PAGES)
+            async with one.transaction():
+                await one.execute("DELETE FROM app.documents WHERE id = 'doc-a'")
+                saving = asyncio.create_task(
+                    for_workspace(two, "a").save_answer(answer("a", "doc-a"))
+                )
+                await asyncio.sleep(0.3)
+                assert not saving.done()
+            assert not await saving
+            assert not await for_workspace(one, "a").list_answers("user-a")
+        finally:
+            await one.execute("DELETE FROM app.workspaces WHERE id = 'a'")

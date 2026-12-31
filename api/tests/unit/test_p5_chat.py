@@ -381,4 +381,4 @@ async def test_the_model_from_the_settings() -> None:
     }
     async with open_chat(load_settings(env)) as model:
         assert isinstance(model, OpenAIChat)
-        assert (model._first_seconds, model._seconds, model._model) == (20, 60, GEMMA)
+        assert (model._first_seconds, model._seconds, model.name) == (20, 60, GEMMA)

@@ -14,6 +14,7 @@ from casedesk.core.errors import AppError, Detail
 from casedesk.core.ids import is_id
 from casedesk.db.repo import Document, Repo, for_workspace
 from casedesk.http.access import Access, Allow
+from casedesk.http.cursors import make_cursor, read_cursor
 from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.request import RequestId
 from casedesk.intake.upload import FileInfo
@@ -152,17 +153,6 @@ async def upload(
     return success(DocumentView.model_validate(document), request_id)
 
 
-def _read_cursor(cursor: str) -> tuple[datetime, str]:
-    time, _, id = cursor.partition("_")
-    try:
-        when = datetime.fromisoformat(time)
-    except ValueError:
-        when = None
-    if when is None or when.tzinfo is None or not is_id(id):
-        raise _wrong("query.cursor", "must be a next_cursor from an earlier reply")
-    return when, id
-
-
 @router.get("", summary="List documents", responses=errors(*IN_WORKSPACE))
 async def list_all(
     request: Request,
@@ -172,12 +162,12 @@ async def list_all(
     cursor: str | None = None,
 ) -> Envelope[DocumentList]:
     """Newest first. Pass next_cursor as cursor to get the next part."""
-    before = _read_cursor(cursor) if cursor is not None else None
+    before = read_cursor(cursor) if cursor is not None else None
     async with request.app.state.pool.connection() as connection:
         repo = for_workspace(connection, access.workspace.id)
         found = await repo.list_documents(before=before, limit=limit + 1)
     more, found = len(found) > limit, found[:limit]
-    next_cursor = f"{found[-1].created_at.isoformat()}_{found[-1].id}" if more else None
+    next_cursor = make_cursor(found[-1].created_at, found[-1].id) if more else None
     items = [DocumentView.model_validate(document) for document in found]
     return success(DocumentList(items=items, next_cursor=next_cursor), request_id)
 

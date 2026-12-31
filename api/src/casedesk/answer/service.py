@@ -1,19 +1,37 @@
-"""Answers a question from a workspace's documents, one checked sentence at a time."""
+"""Answers a question from a workspace's documents, one checked sentence at a time.
 
+A full answer is saved, and copied for the next person who asks the same thing.
+"""
+
+import hashlib
+import json
 import logging
 import time
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Literal
+
+import psycopg
 
 from casedesk.core.citations import Citation, Rejected, Sentence, check
 from casedesk.core.evidence import Source, label_sources
-from casedesk.db.repo import Document, Match, for_workspace
+from casedesk.core.ids import new_id
+from casedesk.db.repo import (
+    Document,
+    Match,
+    NewAnswer,
+    Repo,
+    SavedAnswer,
+    SavedQuote,
+    SavedSentence,
+    for_workspace,
+)
 from casedesk.db.search import Pool, search
 from casedesk.llm.client import ChatModel, Embedder, ModelError, Usage
-from casedesk.llm.prompts import ANSWER_TOKENS, answer_messages
+from casedesk.llm.prompts import ANSWER_TOKENS, VERSION, answer_messages
 
 FOUND = 12  # more than are supplied, because a long passage may not fit
 CLOSEST = 3
@@ -22,6 +40,12 @@ SAME_WORDS = 0.6  # of all the words in two sentences
 log = logging.getLogger(__name__)
 
 type Status = Literal["answered", "not_found", "incomplete"]
+
+
+@dataclass(frozen=True, slots=True)
+class Asker:
+    user_id: str
+    keep: timedelta | None  # how long to keep the answer. None: a sample, kept until replaced
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +74,8 @@ class Finished:
     status: Status
     closest: list[tuple[Match, Document]]  # only if nothing was found
     degraded: bool  # searched by words alone
+    answer_id: str | None  # None: not saved, because a document was deleted or saving failed
+    cached: bool  # a copy of an earlier answer
 
 
 @dataclass
@@ -66,7 +92,7 @@ class _Tally:
     def now(self) -> int:
         return round((time.perf_counter() - self.started) * 1000)
 
-    def write(self, status: Status, workspace_id: str, request_id: str) -> None:
+    def write(self, status: Status, workspace_id: str, request_id: str, *, cached: bool) -> None:
         fields = {
             "request_id": request_id,
             "workspace_id": workspace_id,
@@ -74,6 +100,7 @@ class _Tally:
             "sentences": self.sentences,
             "repeated": self.repeated,
             "rejected": " ".join(f"{reason}:{n}" for reason, n in sorted(self.rejected.items())),
+            "cached": cached,
             "search_ms": self.searched_ms,
             "first_sentence_ms": self.first_ms,
             "total_ms": self.now(),
@@ -86,6 +113,7 @@ async def answer(
     embedder: Embedder,
     model: ChatModel,
     workspace_id: str,
+    asker: Asker,
     question: str,
     *,
     request_id: str,
@@ -93,9 +121,25 @@ async def answer(
     """Read it inside `aclosing`, so that the model stops when the reader does.
 
     Raises ModelError only if no sentence was shown. Otherwise the answer is incomplete.
+    If the reader leaves before the end, nothing is saved.
     """
     tally = _Tally()
     yield Stage("searching")
+    async with pool.connection() as connection:
+        repo = for_workspace(connection, workspace_id)
+        # Read before the search. If a document is added meanwhile, the answer is filed under the
+        # old version, where nobody looks any more.
+        key = _key(workspace_id, await repo.get_content_version(), question, model.name)
+        reused = await _reuse(connection, repo, key, asker, question, model.name)
+    if reused:
+        answer_id, sentences = reused
+        tally.first_ms, tally.sentences = tally.now(), len(sentences)
+        for sentence in sentences:
+            yield sentence
+        tally.write("answered", workspace_id, request_id, cached=True)
+        yield Finished("answered", [], degraded=False, answer_id=answer_id, cached=True)
+        return
+
     results = await search(pool, embedder, workspace_id, question, limit=FOUND)
     async with pool.connection() as connection:
         repo = for_workspace(connection, workspace_id)
@@ -114,6 +158,7 @@ async def answer(
 
     status: Status = "not_found"
     shown: list[Sentence] = []
+    kept: list[SavedSentence] = []
     if evidence:
         yield Stage("reading")
         messages = answer_messages(question, evidence)
@@ -132,11 +177,9 @@ async def answer(
                         shown.append(checked)
                         tally.first_ms = tally.first_ms or tally.now()
                         tally.sentences = len(shown)
-                        quotes = [
-                            _quote(citation, documents, page_starts)
-                            for citation in checked.citations
-                        ]
-                        yield Shown(len(shown), checked.text, tuple(quotes))
+                        quotes = tuple(_quote(c, page_starts) for c in checked.citations)
+                        kept.append(SavedSentence(checked.text, quotes))
+                        yield _show(len(kept), kept[-1], documents)
             if shown:
                 status = "answered"
         except ModelError:
@@ -144,8 +187,76 @@ async def answer(
                 raise
             log.warning("answer_cut_off", exc_info=True, extra={"request_id": request_id})
             status = "incomplete"
-    tally.write(status, workspace_id, request_id)
-    yield Finished(status, found[:CLOSEST] if status == "not_found" else [], results.degraded)
+    new = NewAnswer(
+        id=new_id(),
+        user_id=asker.user_id,
+        question=question,
+        status=status,
+        model=model.name,
+        sentences=kept,
+        document_ids=[source.document_id for source in evidence.values()],
+        cache_key=key if status == "answered" and not results.degraded else None,
+        keep=asker.keep,
+    )
+    try:
+        async with pool.connection() as connection:
+            saved = await for_workspace(connection, workspace_id).save_answer(new)
+    except psycopg.OperationalError:  # the reader has the whole answer, so it isn't a failure
+        log.warning("answer_not_saved", exc_info=True, extra={"request_id": request_id})
+        saved = False
+    tally.write(status, workspace_id, request_id, cached=False)
+    closest = found[:CLOSEST] if status == "not_found" else []
+    yield Finished(status, closest, results.degraded, new.id if saved else None, cached=False)
+
+
+def _key(workspace_id: str, content_version: int, question: str, model: str) -> bytes:
+    """The same for questions that must get the same answer."""
+    asked = " ".join(question.casefold().split()).rstrip(" ?.!,")
+    parts = [workspace_id, content_version, asked, model, VERSION]
+    return hashlib.sha256(json.dumps(parts).encode()).digest()
+
+
+async def _reuse(
+    connection: psycopg.AsyncConnection,
+    repo: Repo,
+    key: bytes,
+    asker: Asker,
+    question: str,
+    model: str,
+) -> tuple[str, list[Shown]] | None:
+    """Copies an earlier answer for this asker. Its sentences passed the check back then."""
+    async with connection.transaction():
+        earlier = await repo.find_reusable(key)
+        if earlier is None:
+            return None
+        copy = NewAnswer(
+            id=new_id(),
+            user_id=asker.user_id,
+            question=question,  # in the asker's own words
+            status=earlier.status,
+            model=model,
+            sentences=earlier.sentences,
+            document_ids=earlier.document_ids,
+            cache_key=key,
+            keep=asker.keep,
+        )
+        if not await repo.save_answer(copy):
+            return None
+        return copy.id, await show_saved(repo, earlier)
+
+
+async def show_saved(repo: Repo, saved: SavedAnswer) -> list[Shown]:
+    """Raises KeyError if a document was deleted since the answer was read."""
+    documents = {document.id: document for document in await repo.get_documents(saved.document_ids)}
+    return [_show(n, sentence, documents) for n, sentence in enumerate(saved.sentences, 1)]
+
+
+def _show(ordinal: int, sentence: SavedSentence, documents: dict[str, Document]) -> Shown:
+    quotes = [
+        Quote(documents[q.document_id], q.page, q.start_offset, q.end_offset, q.text)
+        for q in sentence.quotes
+    ]
+    return Shown(ordinal, sentence.text, tuple(quotes))
 
 
 async def _lines(pieces: AsyncIterator[str | Usage]) -> AsyncIterator[str]:
@@ -166,18 +277,13 @@ async def _lines(pieces: AsyncIterator[str | Usage]) -> AsyncIterator[str]:
         yield rest
 
 
-def _quote(
-    citation: Citation,
-    documents: dict[str, Document],
-    page_starts: dict[str, list[tuple[int, int]]],
-) -> Quote:
+def _quote(citation: Citation, page_starts: dict[str, list[tuple[int, int]]]) -> SavedQuote:
     source = citation.source
     page = source.page  # where the passage starts; the quote may be on the next one
     for start, number in page_starts.get(source.passage_id, []):
         if start <= citation.start:
             page = number
-    document = documents[source.document_id]
-    return Quote(document, page, citation.start, citation.end, citation.text)
+    return SavedQuote(source.document_id, page, citation.start, citation.end, citation.text)
 
 
 def _repeats(sentence: Sentence, earlier: Sentence) -> bool:
