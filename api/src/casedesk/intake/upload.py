@@ -12,6 +12,7 @@ from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, TypeAdapter,
 from casedesk.core.ids import new_id
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import Document, NewDocument, Page, for_workspace
+from casedesk.db.retention import delete_expired_documents
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.read import clean
 
@@ -110,6 +111,8 @@ class Uploader:
                 # Not new: the same file was saved while this one was being read.
                 if saved := await repo.find_document(sha256):
                     return saved, is_new
+                # An expired copy of the file is in the way, or was until just now.
+                await delete_expired_documents(connection, request_id)
 
     async def _read(self, chunks: AsyncIterable[bytes]) -> tuple[bytes, bytes]:
         """The file and its hash. Stops as soon as it is too large."""

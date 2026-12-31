@@ -1,8 +1,12 @@
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from casedesk.core.envelope import Envelope, success
+from casedesk.db.audit import add_audit
+from casedesk.db.repo import for_workspace
 from casedesk.db.workspaces import Workspace, list_workspaces
 from casedesk.http.access import Access, Allow
 from casedesk.http.auth import CurrentUser
@@ -10,6 +14,24 @@ from casedesk.http.describe import IN_WORKSPACE, SIGNED_IN, errors
 from casedesk.http.request import RequestId
 
 router = APIRouter(prefix="/v1/workspaces", tags=["workspaces"])
+
+
+type Days = Annotated[int, Field(strict=True, ge=1, le=3650)]
+
+
+class SettingsChange(BaseModel):
+    """What is left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    retention_days: Days | None = Field(None, description="For documents. null: for ever.")
+    answer_retention_days: Days = Field(30, description="For saved answers.")
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "SettingsChange":
+        if not self.model_fields_set:
+            raise ValueError("nothing to change")
+        return self
 
 
 @router.get("", summary="List my workspaces", responses=errors(*SIGNED_IN))
@@ -28,3 +50,31 @@ async def get_one(
 ) -> Envelope[Workspace]:
     """One workspace, and my role in it."""
     return success(access.workspace, request_id)
+
+
+@router.patch(
+    "/{workspace_id}",
+    summary="Change the settings",
+    responses=errors(*IN_WORKSPACE, "FORBIDDEN", "PAYLOAD_TOO_LARGE"),
+)
+async def change(
+    request: Request,
+    access: Annotated[Access, Depends(Allow("settings"))],
+    request_id: RequestId,
+    body: SettingsChange,
+) -> Envelope[Workspace]:
+    """How many days documents and saved answers are kept.
+
+    Fewer days work at once, for what is there already too: it can't be read any more, and is
+    deleted within the hour. A deleted document takes along every answer that was given it.
+    """
+    given = body.model_fields_set
+    id = access.workspace.id
+    async with request.app.state.pool.connection() as connection, connection.transaction():
+        documents, answers = await for_workspace(connection, id).set_retention(
+            documents=body.retention_days if "retention_days" in given else ...,
+            answers=body.answer_retention_days if "answer_retention_days" in given else None,
+        )
+        await add_audit(connection, id, access.user.id, "settings", id, "done", request_id)
+    workspace = replace(access.workspace, retention_days=documents, answer_retention_days=answers)
+    return success(workspace, request_id)

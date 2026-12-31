@@ -24,6 +24,7 @@ from casedesk.core.envelope import Envelope, failure, success
 from casedesk.core.errors import STATUS, AppError
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
+from casedesk.db.retention import keep_clean
 from casedesk.http.answers import ASKS_A_MINUTE, VISITOR_ASKS_A_DAY
 from casedesk.http.answers import router as answers
 from casedesk.http.audit import router as audit
@@ -45,7 +46,7 @@ from casedesk.llm.embed import open_embedder
 
 __all__ = ["SCHEMA", "RequestId", "create_app", "description"]
 
-SCHEMA = "0006"  # the newest migration this code needs
+SCHEMA = "0007"  # the newest migration this code needs
 READY_SECONDS = 1
 MAX_BODY = 64 * 1024
 REQUESTS_A_MINUTE = 60  # for each user
@@ -182,13 +183,14 @@ def create_app(settings: Settings) -> FastAPI:
             )
             app.state.upload_slots = asyncio.Semaphore(UPLOADS_AT_ONCE)
             app.state.worker = worker = Worker(pool, embedder)
-            working = asyncio.create_task(worker.run())
+            tasks = [asyncio.create_task(worker.run()), asyncio.create_task(keep_clean(pool))]
             try:
                 yield
             finally:
                 # A document cut off here is taken up again once its lease runs out.
-                working.cancel()
-                await asyncio.wait([working])
+                for task in tasks:
+                    task.cancel()
+                await asyncio.wait(tasks)
 
     app = FastAPI(
         title="case-desk",

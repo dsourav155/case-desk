@@ -191,6 +191,10 @@ async def b_deletes_a_document_of_a(b: Repo) -> None:
     assert not await b.delete_document("doc-a")
 
 
+async def b_sets_its_retention(b: Repo) -> None:
+    assert await b.set_retention(documents=1, answers=1) == (1, 1)
+
+
 async def b_removes_a_member_of_a(b: Repo) -> None:
     assert not await b.remove_member("user-a")
 
@@ -209,6 +213,7 @@ WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "save_answer": [b_saves_an_answer_from_a_document_of_a],
     "remove_samples": [b_removes_all_samples],
     "delete_document": [b_deletes_a_document_of_a],
+    "set_retention": [b_sets_its_retention],
     "remove_member": [b_removes_a_member_of_a],
     "cancel_invite": [b_cancels_an_invite_of_a],
     "add_invite": [b_invites],
@@ -235,6 +240,34 @@ async def test_read_finds_only_its_own_workspace(
 ) -> None:
     assert await read(for_workspace(db, "a"))
     assert not await read(for_workspace(db, "b"))
+
+
+# The reads that don't depend on a document. Any other must not find one that has expired.
+NOT_FROM_DOCUMENTS = {
+    "get_answer",
+    "list_answers",
+    "list_members",
+    "list_invites",
+    "list_audit",
+    "get_content_version",
+}
+
+
+@pytest.mark.parametrize("name", READS.keys() - NOT_FROM_DOCUMENTS)
+async def test_expired_documents_are_hidden_before_they_are_deleted(
+    db: psycopg.AsyncConnection, name: str
+) -> None:
+    await db.execute("UPDATE app.documents SET created_at = now() - interval '10 days'")
+    await db.execute("UPDATE app.workspaces SET retention_days = 11")
+    assert await READS[name](for_workspace(db, "a"))
+    await db.execute("UPDATE app.workspaces SET retention_days = 10")
+    assert not await READS[name](for_workspace(db, "a"))
+
+
+async def test_nothing_is_saved_from_an_expired_document(db: psycopg.AsyncConnection) -> None:
+    await db.execute("UPDATE app.documents SET created_at = now() - interval '1 day'")
+    await db.execute("UPDATE app.workspaces SET retention_days = 1")
+    assert not await for_workspace(db, "a").save_answer(answer("a", "doc-a"))
 
 
 async def everything_of_a(db: psycopg.AsyncConnection) -> list[object]:

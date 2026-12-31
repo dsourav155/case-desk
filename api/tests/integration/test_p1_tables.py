@@ -98,6 +98,7 @@ def test_the_tables_are_the_planned_ones_and_all_are_dated(connect: Connect) -> 
         " FROM information_schema.tables t LEFT JOIN information_schema.columns c"
         " ON c.table_schema = 'app' AND c.table_name = t.table_name"
         " AND c.column_name = 'created_at' WHERE t.table_schema = 'app'"
+        " AND t.table_type = 'BASE TABLE'"
     )
     dated = ("NO", "timestamp with time zone", "now()")
     assert {name: rest for name, *rest in rows} == {name: list(dated) for name in TABLES}

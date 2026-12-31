@@ -31,12 +31,13 @@ TEXT = f"The {SECRET} engine oil pressure dropped to 9 before the landing."
 OIL = cited("S1", "engine oil pressure dropped to 9", f"The {SECRET} oil pressure fell to 9.")
 
 # How many rows each route leaves that does more than read. A new one must be added here.
-# The ones about members, and deleting, are tried in their own files.
+# The ones about members, settings and deleting are tried in their own files.
 LEAVES = {
     ("POST", "/v1/workspaces/{workspace_id}/search"): 0,
     ("POST", "/v1/workspaces/{workspace_id}/documents"): 1,
     ("POST", "/v1/workspaces/{workspace_id}/answers"): 1,
     ("DELETE", "/v1/workspaces/{workspace_id}/documents/{document_id}"): 1,
+    ("PATCH", "/v1/workspaces/{workspace_id}"): 1,
     ("DELETE", "/v1/workspaces/{workspace_id}/members/{user_id}"): 1,
     ("POST", "/v1/workspaces/{workspace_id}/invites"): 1,
     ("DELETE", "/v1/workspaces/{workspace_id}/invites/{invite_id}"): 1,

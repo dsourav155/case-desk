@@ -1,11 +1,13 @@
 """Queries for one workspace's rows. `for_workspace` is the only way to get them.
 
-Every query filters by the workspace, so an id from another workspace finds nothing.
+Every query filters by the workspace, so an id from another workspace finds nothing. To read, use
+`app.current_documents` and `app.current_answers`: they leave out what has expired.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from types import EllipsisType
 from typing import Any
 
 from psycopg import AsyncConnection
@@ -166,7 +168,7 @@ _SAVED_ANSWER = """
         FROM app.answer_sentences s WHERE s.answer_id = a.id) AS sentences,
         ARRAY(SELECT document_id FROM app.answer_documents WHERE answer_id = a.id
             ORDER BY document_id) AS document_ids
-    FROM app.answers a WHERE a.workspace_id = %(workspace)s AND a.expires_at > now()
+    FROM app.current_answers a WHERE a.workspace_id = %(workspace)s
 """
 
 
@@ -209,7 +211,7 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %s AND sha256 = %s",
+                " created_at FROM app.current_documents WHERE workspace_id = %s AND sha256 = %s",
                 (self._workspace_id, sha256),
             )
             return await cursor.fetchone()
@@ -218,7 +220,7 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %s AND id = %s",
+                " created_at FROM app.current_documents WHERE workspace_id = %s AND id = %s",
                 (self._workspace_id, document_id),
             )
             return await cursor.fetchone()
@@ -228,7 +230,7 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %s AND id = ANY(%s)",
+                " created_at FROM app.current_documents WHERE workspace_id = %s AND id = ANY(%s)",
                 (self._workspace_id, list(document_ids)),
             )
             return await cursor.fetchall()
@@ -241,15 +243,19 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Document)) as cursor:
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %(workspace)s"
+                " created_at FROM app.current_documents WHERE workspace_id = %(workspace)s"
                 " AND (%(time)s::timestamptz IS NULL OR (created_at, id) < (%(time)s, %(id)s))"
                 " ORDER BY created_at DESC, id DESC LIMIT %(limit)s",
                 {"workspace": self._workspace_id, "time": time, "id": id, "limit": limit},
             )
             return await cursor.fetchall()
 
-    async def delete_document(self, document_id: str) -> Document | None:
+    async def delete_document(
+        self, document_id: str, *, expired_only: bool = False
+    ) -> Document | None:
         """Deletes it with everything made from it. None if there is no such document.
+
+        With `expired_only`, also None if it may still be read.
 
         The only way a document is ever deleted.
         """
@@ -261,8 +267,10 @@ class Repo:
             # is either finished, and deleted below, or will find the document gone.
             await cursor.execute(
                 "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
-                " created_at FROM app.documents WHERE workspace_id = %s AND id = %s FOR UPDATE",
-                (self._workspace_id, document_id),
+                " created_at FROM app.documents d WHERE workspace_id = %s AND id = %s"
+                " AND NOT (%s AND EXISTS (SELECT FROM app.current_documents c WHERE c.id = d.id))"
+                " FOR UPDATE",
+                (self._workspace_id, document_id, expired_only),
             )
             document = await cursor.fetchone()
             if document is None:
@@ -291,7 +299,7 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Page)) as cursor:
             await cursor.execute(
                 "SELECT p.number, p.start_offset, p.text FROM app.pages p"
-                " JOIN app.documents d ON d.id = p.document_id"
+                " JOIN app.current_documents d ON d.id = p.document_id"
                 " WHERE d.workspace_id = %s AND d.id = %s AND p.number = %s",
                 (self._workspace_id, document_id, number),
             )
@@ -301,7 +309,7 @@ class Repo:
         async with self._connection.cursor(row_factory=class_row(Page)) as cursor:
             await cursor.execute(
                 "SELECT p.number, p.start_offset, p.text FROM app.pages p"
-                " JOIN app.documents d ON d.id = p.document_id"
+                " JOIN app.current_documents d ON d.id = p.document_id"
                 " WHERE d.workspace_id = %s AND d.id = %s ORDER BY p.number",
                 (self._workspace_id, document_id),
             )
@@ -311,6 +319,7 @@ class Repo:
         """For passages that run over onto another page: where each new page starts, and its number."""
         cursor = await self._connection.execute(
             "SELECT p.id, g.start_offset, g.number FROM app.passages p"
+            " JOIN app.current_documents d ON d.id = p.document_id"
             " JOIN app.pages g ON g.document_id = p.document_id"
             " AND g.start_offset > p.start_offset AND g.start_offset < p.end_offset"
             " WHERE p.workspace_id = %s AND p.id = ANY(%s) ORDER BY g.start_offset",
@@ -389,7 +398,7 @@ class Repo:
                 "SELECT id, document_id, page, start_offset, end_offset, text FROM ("
                 "  SELECT p.*, p.embedding <=> %(vector)s::vector AS distance"
                 "  FROM app.passages p"
-                "  JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                "  JOIN app.current_documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 "  WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
                 "  AND p.embedding IS NOT NULL"
                 "  ORDER BY distance LIMIT %(limit)s"
@@ -410,7 +419,7 @@ class Repo:
             await cursor.execute(
                 "WITH searchable AS ("
                 "  SELECT p.* FROM app.passages p"
-                "  JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                "  JOIN app.current_documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 "  WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
                 "), totals AS ("
                 "  SELECT count(*) AS passages, avg(term_count)::float8 AS length FROM searchable"
@@ -443,7 +452,7 @@ class Repo:
                 "  FROM unnest(to_tsvector('english', %(question)s))"
                 ") SELECT p.id, p.document_id, p.page, p.start_offset, p.end_offset, p.text"
                 " FROM asked, app.passages p"
-                " JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                " JOIN app.current_documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 " WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
                 " AND to_tsvector('english', p.text) @@ words"
                 " ORDER BY ts_rank_cd(to_tsvector('english', p.text), words) DESC, p.id"
@@ -458,7 +467,7 @@ class Repo:
             await cursor.execute(
                 "SELECT p.id, d.sha256, p.start_offset, p.end_offset, p.embedding::real[] AS embedding"
                 " FROM app.passages p"
-                " JOIN app.documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
+                " JOIN app.current_documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 " WHERE p.workspace_id = %s AND d.status = 'ready'"
                 " ORDER BY d.sha256, p.ordinal",
                 (self._workspace_id,),
@@ -474,11 +483,12 @@ class Repo:
         return row[0] if row else 0
 
     async def save_answer(self, answer: NewAnswer) -> bool:
-        """Saves all of it. False, and nothing saved, if a supplied document is gone."""
+        """Saves all of it. False, and nothing saved, if a supplied document is gone or expired."""
         async with self._connection.transaction():
             # Locked first, in a fixed order: a deletion either finds this answer or stops it.
             documents = await self._connection.execute(
-                "SELECT id FROM app.documents WHERE workspace_id = %s AND id = ANY(%s)"
+                "SELECT id FROM app.documents d WHERE workspace_id = %s AND id = ANY(%s)"
+                " AND EXISTS (SELECT FROM app.current_documents c WHERE c.id = d.id)"
                 " ORDER BY id FOR KEY SHARE",
                 (self._workspace_id, list(answer.document_ids)),
             )
@@ -570,8 +580,8 @@ class Repo:
         time, id = before or (None, None)
         async with self._connection.cursor(row_factory=class_row(Answer)) as cursor:
             await cursor.execute(
-                "SELECT id, mode, question, status, created_at FROM app.answers"
-                " WHERE workspace_id = %(workspace)s AND user_id = %(user)s AND expires_at > now()"
+                "SELECT id, mode, question, status, created_at FROM app.current_answers"
+                " WHERE workspace_id = %(workspace)s AND user_id = %(user)s"
                 " AND (%(time)s::timestamptz IS NULL OR (created_at, id) < (%(time)s, %(id)s))"
                 " ORDER BY created_at DESC, id DESC LIMIT %(limit)s",
                 {
@@ -583,6 +593,27 @@ class Repo:
                 },
             )
             return await cursor.fetchall()
+
+    async def set_retention(
+        self, *, documents: int | None | EllipsisType = ..., answers: int | None = None
+    ) -> tuple[int | None, int]:
+        """In days. For documents, None is for ever. What isn't given stays as it is."""
+        cursor = await self._connection.execute(
+            "UPDATE app.workspaces SET"
+            " retention_days = CASE WHEN %s THEN %s ELSE retention_days END,"
+            " answer_retention_days = coalesce(%s, answer_retention_days),"
+            # Documents may disappear from searches, or come back.
+            " content_version = content_version + 1"
+            " WHERE id = %s RETURNING retention_days, answer_retention_days",
+            (
+                documents is not ...,
+                None if documents is ... else documents,
+                answers,
+                self._workspace_id,
+            ),
+        )
+        [(for_documents, for_answers)] = await cursor.fetchall()
+        return for_documents, for_answers
 
     async def list_members(self) -> list[Member]:
         async with self._connection.cursor(row_factory=class_row(Member)) as cursor:
