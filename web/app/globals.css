@@ -5,11 +5,23 @@
 /* One line for each OpenUI component in use. All of them together would be 360 KB. */
 @import "@openuidev/react-ui/layered/styles/button.css";
 @import "@openuidev/react-ui/layered/styles/card.css";
+@import "@openuidev/react-ui/layered/styles/input.css";
 @import "@openuidev/react-ui/layered/styles/tag.css";
 
 @theme inline {
 	--color-page: var(--openui-background);
 	--color-ink: var(--openui-text-neutral-primary);
 	--color-muted: var(--openui-text-neutral-secondary);
+	--color-marked: var(--marked);
 	--font-sans: var(--openui-font-body);
+}
+
+/* The highlighted quote. It must stand out from the page, in the light and in the dark. */
+:root {
+	--marked: oklch(0.905 0.166 98);
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--marked: oklch(0.476 0.103 62);
+	}
 }

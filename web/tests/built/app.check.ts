@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { expect, inject, test } from "vitest";
 
 const root = join(import.meta.dirname, "../..");
-const { address, api: API } = inject("place");
+const { address, api: API, sample } = inject("place");
+const INSIDE = `/w/${sample}`;
+const SOURCE = `/w/${sample}/documents/${sample}?page=1&start=0&end=5`;
 
 function browserFiles(): string[] {
 	return readdirSync(join(root, ".next/static"), {
@@ -27,6 +29,8 @@ test("nothing secret is in the files a browser gets", async () => {
 
 test.each([
 	["/", 200],
+	[INSIDE, 200],
+	[SOURCE, 200],
 	["/no-such-page", 404],
 ])("%s has the security headers", async (path, status) => {
 	const reply = await fetch(address + path);
@@ -40,7 +44,7 @@ test.each([
 	expect(reply.headers.get("x-powered-by")).toBeNull();
 });
 
-test.each(["/", "/no-such-page"])(
+test.each(["/", INSIDE, SOURCE, "/no-such-page"])(
 	"%s has nothing the browser would block",
 	async (path) => {
 		const reply = await fetch(address + path);
@@ -62,4 +66,13 @@ test("scripts and styles have the headers too", async () => {
 	const reply = await fetch(address + file);
 	expect(reply.status).toBe(200);
 	expect(reply.headers.get("x-content-type-options")).toBe("nosniff");
+});
+
+test.each([
+	[INSIDE, "Search · case-desk"],
+	[SOURCE, "Source · case-desk"],
+])("%s has the title %s", async (path, title) => {
+	expect(await (await fetch(address + path)).text()).toContain(
+		`<title>${title}</title>`,
+	);
 });

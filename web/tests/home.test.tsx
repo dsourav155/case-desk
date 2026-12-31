@@ -88,7 +88,8 @@ test("without GitHub settings there is no GitHub button", () => {
 test("shows my workspaces", async () => {
 	server.use(list(sample));
 	render(<Workspaces />);
-	expect(await screen.findByText("Sample case")).toBeTruthy();
+	const link = await screen.findByRole("link", { name: "Sample case" });
+	expect(link.getAttribute("href")).toMatch(/^\/w\/./);
 });
 
 test("a name is shown as text, whatever it contains", async () => {

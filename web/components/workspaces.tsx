@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type Workspace, workspacesListMine } from "@/lib/api";
+import { workspacePath } from "@/lib/links";
 
 export function Workspaces() {
 	const [found, setFound] = useState<Workspace[] | "loading" | "failed">(
@@ -19,7 +21,9 @@ export function Workspaces() {
 		<ul className="flex flex-col gap-2">
 			{found.map(({ id, name, is_sample, role }) => (
 				<li key={id} className="flex justify-between gap-4">
-					<span>{name}</span>
+					<Link href={workspacePath(id)} className="underline">
+						{name}
+					</Link>
 					<span className="text-muted">{is_sample ? "sample" : role}</span>
 				</li>
 			))}
