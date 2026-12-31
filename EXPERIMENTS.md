@@ -217,3 +217,49 @@ happened, and why the two differ. The prediction is written before the run.
 - **Why they differ:** repeats were already rare in A, so there was little to fix. All 7 "number not in quote" rejections, 6 of them in B, had one cause: the model added the source label to its sentence, as in "(S1)", and the check took the 1 for a number without proof. Without those, B would have 12 of 12 sentences but still answer one question fewer than A (7 against 8), because it wrongly said "not found" more often.
 - **Decision:** keep A, by the rule. Repeats will be dropped by code. The citation check will remove a label from a sentence before looking at its numbers.
 - **What this doesn't show:** 12 questions and one run are few, and passing means the quote is real, not that the answer is right.
+
+### 2026-12-31 · Which free model writes the answers?
+
+- **Question:** through the finished app (its own search, prompt and citation check), which of three free models answers best?
+- **Models:** gemma-4-26b-a4b-it and gpt-oss-120b, the two left from the first trial, and glm-4.7-flash. gpt-oss-20b was dropped in that trial. Two other candidates turned out to be switched off by the provider since November.
+- **Setup:** Cloudflare Workers AI, free allowance, temperature 0, hidden reasoning off (gemma, glm) or low (gpt-oss). Prompt version 1. 36 questions for each model, one run: 20 of the 30 final questions (two of every three), the 10 that the reports don't answer, and 6 where the report itself says that nobody could find out. Search and prompt were not changed for these questions. All questions were drafted by AI. `casedesk answers`
+- **Counted by code:** answerable questions with at least one checked sentence; how many of those quote a place that is marked in the answer key; unanswerable questions refused; lines that pass the check; cost and time. A quote from a marked place doesn't prove that the sentence is right, and a right answer may quote a place that nobody marked.
+- **Rule, set before the run:** a model must refuse at least 8 of the 10 unanswerable questions. Among those, the one that quotes a marked place for the most answerable questions wins. If the difference is 2 questions or fewer, the cheaper one wins, because the allowance is shared by all visitors.
+- **Prediction:**
+
+  | | gemma-4-26b-a4b-it | gpt-oss-120b | glm-4.7-flash |
+  |---|---|---|---|
+  | Answerable: answered | 16 of 20 | 17 of 20 | 13 of 20 |
+  | Answerable: quotes a marked place | 13 of 20 | 14 of 20 | 10 of 20 |
+  | Unanswerable: refused | 9 of 10 | 9 of 10 | 8 of 10 |
+  | Lines that pass | 88% | 85% | 70% |
+  | Neurons per question | 31 | 100 | 25 |
+  | Median time to first sentence | 1.5 s | 1.9 s | 1.5 s |
+
+  gemma should win on price. Its weak spot is saying "not found" too early.
+- **Result:** (all answers are in `eval/results/answers/`; `make eval-answers` prints this table)
+
+  | | gemma-4-26b-a4b-it | gpt-oss-120b | glm-4.7-flash |
+  |---|---|---|---|
+  | Answerable: answered | 18 of 20 | 16 of 20 | 19 of 20 |
+  | Answerable: quotes a marked place | **17 of 20** | 13 of 20 | 16 of 20 |
+  | Unanswerable: refused | **9 of 10** | 8 of 10 | 4 of 10 |
+  | Lines that pass | 35 of 40 | 26 of 31 | 49 of 64 |
+  | Neurons per question | 31 | 100 | 21 |
+  | Median time to first sentence | 1.2 s | 2.4 s | 1.3 s |
+
+- **Choice: gemma-4-26b-a4b-it.** glm-4.7-flash refused too few. Of the other two, gemma quoted a marked place for 4 more questions, at a third of the cost.
+- **Why they differ from the prediction:** gemma did better than expected and gpt-oss worse. All 4 questions that gpt-oss missed had a single line, which the check refused: 1 for an altered quote and 3 for a non-breaking space, a character that the check doesn't allow. Those 3 are our check's strictness, not wrong answers. Even if all 3 had counted, gpt-oss would have 16 against 17, and by the rule the cheaper model still wins. glm answers almost everything: asked how long the nurse had worked there, it wrote four times that the report doesn't say, each time with a real quote that has nothing to do with it.
+- **gemma's three questions without a marked place:** in two, search had already missed the place (ranks 11 and 14, the two misses of the search test). In the third, the sentence was right and the check refused it, because "Rescue 10" was in the sentence but its number wasn't in the quote.
+- **The 6 "nobody could find out" questions,** read and sorted by AI, not by a person: no model did well. gemma said so clearly once and came close once; twice it said "not found", and once it gave what the report does say without adding that the rest is unknown. Once it was wrong: asked where the captain was looking before the stall warning, all three models quoted a passage about another captain on another flight. The quote was real, so the check let it through. gpt-oss was clearly right once, but invented a cause once and once gave the alarm's design value as if it had happened.
+- **What this does not show:** that the sentences are true to their quotes; a person judges that below. With 20 questions and one run, a gap of one or two questions means nothing. The three models ran at the same time on one laptop, so the times are only a rough guide. The 20 questions had already been used to score search, though not to choose a prompt or a model.
+
+### Are the sentences supported by their quotes?
+
+- **Setup:** 50 of the 52 sentences that gemma gave, spread evenly over all its answers, including 10 more final questions asked only for this. AI suggested the verdicts, and the owner checked each one with its quotes in place. Text around a quote counts only for who, what or when it is about: a fact that stands only outside the quote makes it partly, and a quote about someone else doesn't support the sentence. `casedesk judge`
+- **Prediction:** 44 supported, 5 partly, 1 not.
+- **Result:** 38 of 50 supported (76%), 11 partly, 1 not. The owner kept all 50 suggested verdicts. Every verdict is in `eval/results/answers/gemma-4-26b-a4b-it.judged.csv`.
+- **Why it differs from the prediction:** the 6 fewer supported ones are mostly quotes that are too short. In 9 of the 11 partly cases, the missing fact stands in the report right beside the quote, so the sentence is true but the quote doesn't show all of it. In another, the sentence says of a whole team what the report says of one inspector. In the last, the report says that a fire company *reported* being first at the scene, and the sentence states it as a fact.
+- **The one that is not supported:** its quote is about another captain on another flight.
+- **What this shows:** a real quote is not the same as a supported sentence. The check in the app proves the first; about a quarter of these sentences fall short of the second in some way.
+- **What this does not show:** a precise rate. With 50 sentences the 95% interval is about 63% to 86%, and wider in truth, because sentences from one answer are alike. Seeing a suggested verdict first makes agreeing with it easier. It is one model on three aviation reports.

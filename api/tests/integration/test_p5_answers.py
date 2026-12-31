@@ -23,6 +23,7 @@ from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Repo
 from casedesk.db.search import search
+from casedesk.evals.answers import Asked, read_kept, run
 from casedesk.http.app import create_app
 from casedesk.llm.client import Message, ModelBusy, ModelCutOff, ModelError, Usage
 from casedesk.llm.fake import (
@@ -783,3 +784,53 @@ async def test_nothing_is_saved_if_the_reader_leaves(
                     if isinstance(what, leave_at):
                         break
             assert len(rows(db)) == expected
+
+
+async def test_measuring_goes_on_where_it_stopped(
+    address: Callable[[str], str],
+    db: psycopg.Connection,
+    place: str,
+    report: str,
+    tmp_path: Path,
+) -> None:
+    asked = [Asked(id=f"q{n}", kind="answerable", question=f"runway {n}?") for n in range(4)]
+    file = tmp_path / "fake.jsonl"
+
+    async def go(model: FakeModel, most: float = 100) -> bool:
+        async with open_pool(address("api")) as pool:
+            return await run(pool, FakeEmbedder(), model, place, asked, tmp_path, most_neurons=most)
+
+    assert not await go(FakeModel([Reply(OIL + MADE_UP), ModelBusy()]))
+    [first] = read_kept(file)
+    assert (first.id, first.status, first.rejected) == ("q0", "answered", {"quote": 1})
+    assert first.sentences[0].quotes[0].text == "engine oil pressure dropped to 9"
+    assert first.raw == OIL + MADE_UP
+    assert not await go(FakeModel([]), most=0)
+    assert await go(FakeModel([ModelError(), Reply(NOTHING_FOUND), Reply(OIL)]))
+    assert [kept.status for kept in read_kept(file)] == [
+        "answered",
+        "error",
+        "not_found",
+        "answered",
+    ]
+    assert await go(FakeModel([]))  # nothing is left to ask
+    # Measuring leaves nothing that anyone could be shown.
+    assert not db.execute("SELECT 1 FROM app.answers WHERE expires_at > now()").fetchall()
+
+
+async def test_measuring_asks_again_and_counts_the_cost(
+    client: TestClient, address: Callable[[str], str], place: str, report: str, tmp_path: Path
+) -> None:
+    script(client, Reply(OIL))
+    assert done(ask(client, place, "runway?"))["status"] == "answered"
+    asked = [Asked(id="q0", kind="answerable", question="runway?")]
+    model = FakeModel([Reply(NOTHING_FOUND)])
+    async with open_pool(address("api")) as pool:
+        assert await run(pool, FakeEmbedder(), model, place, asked, tmp_path, most_neurons=1)
+        [kept] = read_kept(tmp_path / "fake.jsonl")
+        assert kept.status == "not_found"  # not the answer saved above
+        model = FakeModel([Reply(OIL)])
+        model.name = "@cf/google/gemma-4-26b-a4b-it"
+        assert await run(pool, FakeEmbedder(), model, place, asked, tmp_path, most_neurons=1)
+    [kept] = read_kept(tmp_path / "gemma-4-26b-a4b-it.jsonl")
+    assert kept.neurons > 0

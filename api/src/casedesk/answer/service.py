@@ -76,6 +76,7 @@ class Finished:
     degraded: bool  # searched by words alone
     answer_id: str | None  # None: not saved, because a document was deleted or saving failed
     cached: bool  # a copy of an earlier answer
+    rejected: dict[str, int] = field(default_factory=dict)  # lines left out, by reason
 
 
 @dataclass
@@ -206,7 +207,14 @@ async def answer(
         saved = False
     tally.write(status, workspace_id, request_id, cached=False)
     closest = found[:CLOSEST] if status == "not_found" else []
-    yield Finished(status, closest, results.degraded, new.id if saved else None, cached=False)
+    yield Finished(
+        status,
+        closest,
+        results.degraded,
+        new.id if saved else None,
+        cached=False,
+        rejected=dict(tally.rejected),
+    )
 
 
 def _key(workspace_id: str, content_version: int, question: str, model: str) -> bytes:

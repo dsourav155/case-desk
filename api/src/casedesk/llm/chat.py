@@ -30,6 +30,7 @@ TOOL_TOKENS = 500
 # Hidden reasoning costs output tokens, and can use up all of them before the first word.
 LITTLE_REASONING: dict[str, dict[str, object]] = {
     "@cf/google/gemma-4-26b-a4b-it": {"chat_template_kwargs": {"enable_thinking": False}},
+    "@cf/zai-org/glm-4.7-flash": {"chat_template_kwargs": {"enable_thinking": False}},
     "@cf/openai/gpt-oss-120b": {"reasoning_effort": "low"},
 }
 

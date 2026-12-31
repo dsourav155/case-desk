@@ -22,6 +22,7 @@ from casedesk.core.metrics import Place
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
 from casedesk.db.workspaces import create_workspace, workspace_exists
+from casedesk.evals import answers
 from casedesk.evals.gold import WANTED, BadGoldFile, NotMeasurable, read_gold
 from casedesk.evals.label import Labeller, Reviewer, Source
 from casedesk.http.search import Question
@@ -225,6 +226,32 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
         if args.command == "seed-samples":
             async with open_embedder(settings) as embedder, open_chat(settings) as model:
                 return await seed_samples(pool, embedder, model, args.file, args.workspace)
+        if args.command == "answers":
+            if settings.llm_provider == "fake" or settings.embed_provider == "fake":
+                raise Problem("a fake model is set, so the numbers would mean nothing")
+            asked = answers.questions(args.file, args.not_known)
+            wanted = [q for q in asked if q.kind != "extra" or args.extra]
+            async with open_embedder(settings) as embedder, open_chat(settings) as model:
+                finished = await answers.run(
+                    pool,
+                    embedder,
+                    model,
+                    args.workspace,
+                    wanted,
+                    args.results,
+                    most_neurons=args.neurons,
+                )
+            print("\n" + answers.report(args.results, args.file))
+            return finished
+        if args.command == "judge":
+            import readline
+
+            kept = answers.read_kept(args.answers)
+            if not kept:
+                raise Problem(f"there are no answers in {args.answers}")
+            judged = args.answers.with_suffix(".judged.csv")
+            answers.Judge(await read_sources(pool, args.workspace), kept, judged).run()
+            return True
         if args.command == "vectors":
             if settings.embed_provider == "fake":
                 raise Problem("CASE_EMBED_PROVIDER is fake, so the numbers would mean nothing")
@@ -305,7 +332,18 @@ def main() -> None:
     worst.add_argument("--workspace", required=True, metavar="ID")
     worst.add_argument("--count", type=int, default=20)
     worst.add_argument("--causes", type=Path, default=Path("eval/results/causes.csv"))
-    for command in (label, review, vectors, score, worst):
+    whole = commands.add_parser("answers", help="compare models on whole answers")
+    whole.add_argument(
+        "--workspace", metavar="ID", help="ask what is missing; without it, only show"
+    )
+    whole.add_argument("--not-known", type=Path, default=Path("eval/not-known.json"))
+    whole.add_argument("--results", type=Path, default=Path("eval/results/answers"))
+    whole.add_argument("--extra", action="store_true", help="also the questions only for judging")
+    whole.add_argument("--neurons", type=float, default=4000, help="stop after spending this many")
+    judge = commands.add_parser("judge", help="say whether the quotes support the sentences")
+    judge.add_argument("--workspace", required=True, metavar="ID")
+    judge.add_argument("answers", type=Path, help="one model's file")
+    for command in (label, review, vectors, score, worst, whole):
         command.add_argument("--file", type=Path, default=Path("eval/gold.jsonl"))
     for command in (vectors, score, worst):
         command.add_argument("--vectors", type=Path, default=Path("eval/vectors.npz"))
@@ -320,6 +358,9 @@ def main() -> None:
             from casedesk.evals.compare import report  # needs numpy
 
             report(args.file, args.vectors, args.set, args.results)
+            return
+        if args.command == "answers" and not args.workspace:
+            print(answers.report(args.results, args.file))
             return
         if args.command == "openapi":
             from casedesk.http.app import description

@@ -1,0 +1,38 @@
+[
+  {
+    "question": "How much sleep did Colgan 3407's captain get the night before the crash?",
+    "file": "AAR1001.pdf",
+    "page": 119,
+    "says": "The captain's actual sleep during this period is unknown."
+  },
+  {
+    "question": "Where was Colgan's captain looking just before the stall warning?",
+    "file": "AAR1001.pdf",
+    "page": 99,
+    "says": "could not precisely determine when he was, or was not, looking at the airspeed indicator"
+  },
+  {
+    "question": "At exactly what time did Rescue 9 first push its nozzle through Asiana 214?",
+    "file": "AAR1401.pdf",
+    "page": 64,
+    "says": "it could not be determined exactly when Rescue 9 pierced the fuselage"
+  },
+  {
+    "question": "Why did Survival Flight's onboard data stop early?",
+    "file": "AAR2001.pdf",
+    "page": 19,
+    "says": "the reason for the loss of data at the end of the flight could not be determined"
+  },
+  {
+    "question": "Which weather maps, if any, did the Survival Flight pilot look at on her tablet before takeoff?",
+    "file": "AAR2001.pdf",
+    "page": 47,
+    "says": "it could not be determined if she reviewed any graphical products"
+  },
+  {
+    "question": "How much warning, if any, did the terrain alarm give the Survival Flight pilot before impact?",
+    "file": "AAR2001.pdf",
+    "page": 48,
+    "says": "the investigation could not determine if or when the HTAWS alerted"
+  }
+]
