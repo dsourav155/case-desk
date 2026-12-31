@@ -1,0 +1,14 @@
+# Packages may not run code of their own while being installed. This one only reports usage.
+allowBuilds:
+  "@openuidev/lang-core": false
+
+# Versions with known weaknesses fixed, where a package still asks for an older one.
+minimumReleaseAgeExclude:
+  - katex@0.19.6
+
+overrides:
+  "@ag-ui/core>zod": "^4.6.6"
+  katex: "^0.19.6"
+  cross-spawn: "^7.1.1"
+  js-yaml: "^4.3.3"
+  semver: "^7.8.6"

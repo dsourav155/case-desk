@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check audit eval eval-answers api openapi tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test check audit eval eval-answers api web client setup-web check-web audit-web openapi tokens db-up db-down migrate
 UV := uv --directory api
+WEB := pnpm --dir web
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
 
 help: ## List targets
@@ -29,8 +30,14 @@ migrate: ## Bring the local database up to date
 api: ## Run the API on port 8000 (needs .env, make db-up and make migrate)
 	uv run --project api --frozen --env-file .env casedesk serve
 
+web: ## Run the web app on port 3000 (needs make setup-web)
+	$(WEB) dev
+
 openapi: ## Save the API description to api/openapi.json (run it after changing a route)
 	@$(UV) run --frozen casedesk openapi > api/openapi.json.new && mv api/openapi.json.new api/openapi.json
+
+client: ## Write the web app's API client again (run it after make openapi)
+	$(WEB) client
 
 tokens: ## Stand-in for sign-in, to try the API by hand (this computer only)
 	$(UV) run --frozen python tests/key_server.py
@@ -43,6 +50,18 @@ test-p%: ## Tests for one part, e.g. make test-p0
 
 check: ## Everything that must pass before a commit (needs make db-up)
 	@./scripts/check.sh
+
+setup-web: ## Install the web app's exact locked dependencies
+	$(WEB) install --frozen-lockfile
+
+check-web: ## Everything that must pass in the web app: lint, types, tests, and a real build
+	$(WEB) lint
+	$(WEB) typecheck
+	$(WEB) test
+	$(WEB) test:built
+
+audit-web: ## Known vulnerabilities in the web app's dependencies
+	$(WEB) audit
 
 eval: ## How good search is on the tuning questions (needs no account or database)
 	uv run --project api --frozen casedesk eval

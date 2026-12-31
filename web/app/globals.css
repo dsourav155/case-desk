@@ -1,0 +1,14 @@
+/* The order matters: our own styles win over OpenUI's, and OpenUI's over Tailwind's reset. */
+@layer theme, base, openui, components, utilities;
+@import "tailwindcss";
+@import "@openuidev/react-ui/layered/styles/openui-defaults.css";
+/* One line for each OpenUI component in use. All of them together would be 360 KB. */
+@import "@openuidev/react-ui/layered/styles/card.css";
+@import "@openuidev/react-ui/layered/styles/tag.css";
+
+@theme inline {
+	--color-page: var(--openui-background);
+	--color-ink: var(--openui-text-neutral-primary);
+	--color-muted: var(--openui-text-neutral-secondary);
+	--font-sans: var(--openui-font-body);
+}

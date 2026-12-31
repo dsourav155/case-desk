@@ -16,6 +16,8 @@ dist/
 # web
 node_modules/
 .next/
+next-env.d.ts
+*.tsbuildinfo
 
 .DS_Store
 
@@ -26,3 +28,4 @@ samples/*
 
 # questions waiting to be checked by a person
 eval/drafts.jsonl
+.gstack/
