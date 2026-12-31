@@ -2134,7 +2134,7 @@
           "answers"
         ],
         "summary": "Ask a question",
-        "description": "Every sentence comes with quotes that were found in the documents, word for word.\n\nA refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.\nIf you stop reading, the model stops too, and nothing is saved.",
+        "description": "Every sentence comes with quotes that were found in the sources, word for word.\n\nA refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.\nIf you stop reading, the model stops too, and nothing is saved.",
         "operationId": "answers_ask",
         "security": [
           {
@@ -4525,7 +4525,7 @@
           },
           "mode": {
             "$ref": "#/components/schemas/Mode",
-            "description": "`documents` searches once. `assistant` may search again, up to four times.",
+            "description": "`documents` searches once. `assistant` may take up to four steps: search again or, if the workspace allows it, look at live items.",
             "default": "documents"
           }
         },
@@ -5404,6 +5404,36 @@
         ],
         "title": "InviteView"
       },
+      "LiveCitationView": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "url",
+          "fetched_at",
+          "quote"
+        ],
+        "title": "LiveCitationView",
+        "description": "A quote from an item that the integration hub gave, as it was at that time."
+      },
       "MemberView": {
         "properties": {
           "user_id": {
@@ -5482,6 +5512,7 @@
           "done",
           "refused",
           "failed",
+          "unavailable",
           "timed_out"
         ]
       },
@@ -5709,15 +5740,24 @@
             },
             "type": "array",
             "title": "Citations"
+          },
+          "live_citations": {
+            "items": {
+              "$ref": "#/components/schemas/LiveCitationView"
+            },
+            "type": "array",
+            "title": "Live Citations"
           }
         },
         "type": "object",
         "required": [
           "ordinal",
           "text",
-          "citations"
+          "citations",
+          "live_citations"
         ],
-        "title": "SentenceView"
+        "title": "SentenceView",
+        "description": "At least one quote, from the documents or from live items."
       },
       "SettingsChange": {
         "properties": {
@@ -5856,6 +5896,10 @@
           "answer_retention_days": {
             "type": "integer",
             "title": "Answer Retention Days"
+          },
+          "hub_enabled": {
+            "type": "boolean",
+            "title": "Hub Enabled"
           }
         },
         "type": "object",
@@ -5865,7 +5909,8 @@
           "is_sample",
           "role",
           "retention_days",
-          "answer_retention_days"
+          "answer_retention_days",
+          "hub_enabled"
         ],
         "title": "Workspace"
       },

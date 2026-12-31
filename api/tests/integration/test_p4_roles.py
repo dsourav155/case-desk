@@ -260,6 +260,7 @@ def test_one_workspace(client: TestClient, sample: Place) -> None:
         "role": "visitor",
         "retention_days": None,
         "answer_retention_days": 30,
+        "hub_enabled": False,
     }
 
 

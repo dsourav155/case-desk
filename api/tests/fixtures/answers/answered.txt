@@ -8,10 +8,10 @@ event: status
 data: {"stage":"writing"}
 
 event: sentence
-data: {"ordinal":1,"text":"The oil pressure fell to 9.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Report","page":1,"start_offset":29,"end_offset":61,"quote":"engine oil pressure dropped to 9","original_url":"https://example.org/a#page=1"}]}
+data: {"ordinal":1,"text":"The oil pressure fell to 9.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Report","page":1,"start_offset":29,"end_offset":61,"quote":"engine oil pressure dropped to 9","original_url":"https://example.org/a#page=1"}],"live_citations":[]}
 
 event: sentence
-data: {"ordinal":2,"text":"The captain declared an emergency.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Report","page":2,"start_offset":62,"end_offset":95,"quote":"The captain declared an emergency","original_url":"https://example.org/a#page=2"}]}
+data: {"ordinal":2,"text":"The captain declared an emergency.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Report","page":2,"start_offset":62,"end_offset":95,"quote":"The captain declared an emergency","original_url":"https://example.org/a#page=2"}],"live_citations":[]}
 
 event: done
 data: {"answer_id":"01JZ0000000000000000000003","status":"answered","closest":[],"degraded":false,"cached":false}

@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from casedesk.answer.service import Asker, Finished, Shown, answer
+from casedesk.answer.service import Asker, Finished, Quote, Shown, answer
 from casedesk.core.ids import new_id
 from casedesk.db.search import Pool
 from casedesk.evals.gold import BadGoldFile, Question, read_gold
@@ -158,6 +158,7 @@ async def ask(
                             text=q.text,
                         )
                         for q in part.quotes
+                        if isinstance(q, Quote)  # no hub was given, so all of them
                     ]
                     sentences.append(KeptSentence(text=part.text, quotes=quotes))
                 elif isinstance(part, Finished):

@@ -31,7 +31,7 @@ class Settings(BaseModel):
     embed_provider: Literal["fake", "ollama", "cloudflare"] = "fake"
     embed_model: str = "bge-m3"
 
-    hub_url: str | None = None
+    hub_url: str | None = Field(None, pattern=r"^https?://\S+/mcp$")
     hub_key: SecretStr | None = None
 
     # The provider's free allowance is 10,000 a day; 0 pauses asking.

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check audit eval eval-answers api web client setup-web check-web e2e audit-web openapi tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test live check audit eval eval-answers api web client setup-web check-web e2e audit-web openapi tokens db-up db-down migrate
 UV := uv --directory api
 WEB := pnpm --dir web
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
@@ -47,6 +47,9 @@ test: ## All tests (needs make db-up)
 
 test-p%: ## Tests for one part, e.g. make test-p0
 	$(UV) run --frozen pytest -k test_p$*_
+
+live: ## Is the real hub usable and safe with our key? (needs CASE_HUB_URL and CASE_HUB_KEY in .env)
+	uv run --project api --frozen --env-file .env pytest api/tests/live -m live
 
 check: ## Everything that must pass before a commit (needs make db-up)
 	@./scripts/check.sh

@@ -15,13 +15,13 @@ from psycopg import AsyncConnection, OperationalError
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from casedesk.answer.service import Asker, Finished, Shown, answer
+from casedesk.answer.service import Asker, Finished, Quote, Shown, answer
 from casedesk.config import Settings, load_settings
 from casedesk.core.ids import new_id
 from casedesk.core.metrics import Place
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
-from casedesk.db.workspaces import create_workspace, workspace_exists
+from casedesk.db.workspaces import create_workspace, set_hub, workspace_exists
 from casedesk.evals import answers
 from casedesk.evals.gold import WANTED, BadGoldFile, NotMeasurable, read_gold
 from casedesk.evals.label import Labeller, Reviewer, Source
@@ -207,7 +207,8 @@ async def seed_samples(
                         print(f"  {part.text}")
                         for quote in part.quotes:
                             words = " ".join(quote.text.split())
-                            print(f'      "{words}" ({quote.document.name}, page {quote.page})')
+                            if isinstance(quote, Quote):  # always, because no hub was given
+                                print(f'      "{words}" ({quote.document.name}, page {quote.page})')
                     elif isinstance(part, Finished):
                         end = part
         except ModelError as error:
@@ -286,6 +287,10 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
                 Reviewer(sources, args.file, args.drafts).run()
             return True
         async with pool.connection() as connection:
+            if args.action == "live":
+                if not await set_hub(connection, args.workspace, enabled=args.switch == "on"):
+                    raise Problem("there is no such workspace")
+                return True
             print(
                 await create_workspace(
                     connection, args.name, is_sample=args.sample, owner=args.owner
@@ -316,9 +321,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="casedesk", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     workspace = commands.add_parser("workspace", help="manage workspaces")
-    create = workspace.add_subparsers(dest="action", required=True).add_parser(
-        "create", help="create a workspace and print its id"
-    )
+    actions = workspace.add_subparsers(dest="action", required=True)
+    live = actions.add_parser("live", help="let the assistant read live items from the hub, or not")
+    live.add_argument("workspace", metavar="ID")
+    live.add_argument("switch", choices=["on", "off"])
+    create = actions.add_parser("create", help="create a workspace and print its id")
     create.add_argument("name")
     create.add_argument("--owner", metavar="USER_ID")
     create.add_argument("--sample", action="store_true", help="open to every signed-in visitor")

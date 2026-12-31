@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.169.0",
     "httpx2>=2.18.3",
+    "mcp>=2.4.1",
     "openai>=3.76.1",
     "psycopg[binary,pool]>=3.3.11",
     "pydantic>=2.14.4",
@@ -48,7 +49,8 @@ script_location = "%(here)s/migrations"
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+addopts = ["--import-mode=importlib", "-m", "not live"]
+markers = ["live: uses the real hub, so only `make live` runs it"]
 pythonpath = ["."] # lets tests share tests/key_server.py
 anyio_mode = "auto"
 filterwarnings = ["error"]

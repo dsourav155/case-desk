@@ -163,7 +163,7 @@ export const answersListMine = <ThrowOnError extends boolean = false>(options: O
 /**
  * Ask a question
  *
- * Every sentence comes with quotes that were found in the documents, word for word.
+ * Every sentence comes with quotes that were found in the sources, word for word.
  *
  * A refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.
  * If you stop reading, the model stops too, and nothing is saved.

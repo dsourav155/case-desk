@@ -100,11 +100,28 @@ class SavedQuote:
     end_offset: int
     text: str
 
+    @property
+    def place(self) -> tuple[object, ...]:
+        """For the columns document_id to fetched_at. The table allows one kind or the other."""
+        return self.document_id, self.page, self.start_offset, self.end_offset, None, None, None
+
+
+@dataclass(frozen=True, slots=True)
+class SavedLiveQuote:
+    title: str
+    url: str
+    fetched_at: datetime
+    text: str
+
+    @property
+    def place(self) -> tuple[object, ...]:
+        return None, None, None, None, self.title, self.url, self.fetched_at
+
 
 @dataclass(frozen=True, slots=True)
 class SavedSentence:
     text: str
-    quotes: tuple[SavedQuote, ...]
+    quotes: tuple[SavedQuote | SavedLiveQuote, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +189,8 @@ _SAVED_ANSWER = """
     SELECT a.id, a.mode, a.question, a.status, a.created_at,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('text', s.text, 'quotes',
             (SELECT jsonb_agg(jsonb_build_object('document_id', c.document_id, 'page', c.page,
-                'start_offset', c.start_offset, 'end_offset', c.end_offset, 'text', c.quote)
+                'start_offset', c.start_offset, 'end_offset', c.end_offset, 'text', c.quote,
+                'title', c.live_title, 'url', c.live_url, 'fetched_at', c.fetched_at)
                 ORDER BY c.id)
             FROM app.citations c WHERE c.answer_id = a.id AND c.ordinal = s.ordinal)
         ) ORDER BY s.ordinal), '[]')
@@ -532,18 +550,10 @@ class Repo:
                 )
                 await cursor.executemany(
                     "INSERT INTO app.citations (id, answer_id, ordinal, quote, document_id, page,"
-                    " start_offset, end_offset) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    " start_offset, end_offset, live_title, live_url, fetched_at)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     [
-                        (
-                            id,
-                            answer.id,
-                            n,
-                            q.text,
-                            q.document_id,
-                            q.page,
-                            q.start_offset,
-                            q.end_offset,
-                        )
+                        (id, answer.id, n, q.text, *q.place)
                         for id, (n, q) in zip(ids, quotes, strict=True)
                     ],
                 )
@@ -582,6 +592,15 @@ class Repo:
             " AND a.user_id = %(user)s AND a.id = %(id)s", {"user": user_id, "id": answer_id}
         )
 
+    @staticmethod
+    def _saved_quote(row: dict[str, Any]) -> SavedQuote | SavedLiveQuote:
+        if row["document_id"] is None:
+            fetched_at = datetime.fromisoformat(row["fetched_at"])
+            return SavedLiveQuote(row["title"], row["url"], fetched_at, row["text"])
+        return SavedQuote(
+            row["document_id"], row["page"], row["start_offset"], row["end_offset"], row["text"]
+        )
+
     async def _find_answer(self, which: str, values: dict[str, object]) -> SavedAnswer | None:
         async with self._connection.cursor(row_factory=dict_row) as cursor:
             await cursor.execute(
@@ -592,7 +611,7 @@ class Repo:
         if row is None:
             return None
         sentences = [
-            SavedSentence(s["text"], tuple(SavedQuote(**quote) for quote in s["quotes"]))
+            SavedSentence(s["text"], tuple(map(self._saved_quote, s["quotes"])))
             for s in row.pop("sentences")
         ]
         return SavedAnswer(**row, sentences=sentences)

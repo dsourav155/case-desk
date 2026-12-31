@@ -16,7 +16,9 @@ type Mode = Literal["documents", "assistant"]
 type Run = Callable[[Any], Awaitable[int]]
 
 SEARCH = "search_documents"
+HUB_SEARCH = "hub_search"
 OPEN_ITEM = "hub_get_item"
+HUB_CHANGES = "hub_recent_changes"
 
 
 def _tidy(text: str) -> str:
@@ -53,9 +55,9 @@ class Rule:
 
 RULES: Mapping[str, Rule] = {
     SEARCH: Rule(Words, "Finds the passages of the documents that fit a few words best."),
-    "hub_search": Rule(Words, "Finds live items, such as issues and articles, by a few words."),
+    HUB_SEARCH: Rule(Words, "Finds live items, such as issues and articles, by a few words."),
     OPEN_ITEM: Rule(Item, "Opens one live item that an earlier result named."),
-    "hub_recent_changes": Rule(Days, "Lists the live items that changed lately, newest first."),
+    HUB_CHANGES: Rule(Days, "Lists the live items that changed lately, newest first."),
 }
 
 

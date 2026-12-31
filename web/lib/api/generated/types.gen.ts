@@ -83,7 +83,7 @@ export type AnswerView = {
 export type AskRequest = {
     question: Question;
     /**
-     * `documents` searches once. `assistant` may search again, up to four times.
+     * `documents` searches once. `assistant` may take up to four steps: search again or, if the workspace allows it, look at live items.
      */
     mode?: Mode;
 };
@@ -646,6 +646,30 @@ export type InviteView = {
 };
 
 /**
+ * LiveCitationView
+ *
+ * A quote from an item that the integration hub gave, as it was at that time.
+ */
+export type LiveCitationView = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Fetched At
+     */
+    fetched_at: string;
+    /**
+     * Quote
+     */
+    quote: string;
+};
+
+/**
  * MemberView
  */
 export type MemberView = {
@@ -693,7 +717,7 @@ export type NewInviteView = {
     token: string;
 };
 
-export type Outcome = 'done' | 'refused' | 'failed' | 'timed_out';
+export type Outcome = 'done' | 'refused' | 'failed' | 'unavailable' | 'timed_out';
 
 /**
  * PageStart
@@ -833,6 +857,8 @@ export type SentenceEvent = {
 
 /**
  * SentenceView
+ *
+ * At least one quote, from the documents or from live items.
  */
 export type SentenceView = {
     /**
@@ -847,6 +873,10 @@ export type SentenceView = {
      * Citations
      */
     citations: Array<CitationView>;
+    /**
+     * Live Citations
+     */
+    live_citations: Array<LiveCitationView>;
 };
 
 /**
@@ -943,6 +973,10 @@ export type Workspace = {
      * Answer Retention Days
      */
     answer_retention_days: number;
+    /**
+     * Hub Enabled
+     */
+    hub_enabled: boolean;
 };
 
 export type CasedeskAnswerServiceStatus = 'answered' | 'not_found' | 'incomplete';

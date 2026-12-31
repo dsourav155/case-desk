@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from casedesk.core.evidence import Source
+from casedesk.core.evidence import Evidence
 
 MAX_LINE = 4096  # bytes
 MAX_SENTENCE = 300
@@ -23,8 +23,8 @@ type Reason = Literal["too_long", "shape", "text", "source", "quote_length", "qu
 
 @dataclass(frozen=True, slots=True)
 class Citation:
-    source: Source
-    start: int  # in the document
+    source: Evidence
+    start: int  # in the document, or in the live item's text
     end: int
 
     @property
@@ -84,7 +84,7 @@ def _read(line: str) -> _Line | _Nothing | None:
         return None
 
 
-def check(line: str, evidence: Mapping[str, Source]) -> Sentence | Rejected | None:
+def check(line: str, evidence: Mapping[str, Evidence]) -> Sentence | Rejected | None:
     """One line of the model's answer. None if it says that the sources have no answer."""
     if len(line.encode(errors="replace")) > MAX_LINE:
         return Rejected("too_long")
@@ -132,7 +132,7 @@ def _unescape(text: str) -> str:
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
-def _without_labels(text: str, evidence: Mapping[str, Source]) -> str:
+def _without_labels(text: str, evidence: Mapping[str, Evidence]) -> str:
     """Models sometimes add the label to the sentence too: "It was wet (S2)."."""
 
     def remove(match: re.Match[str]) -> str:
@@ -156,7 +156,7 @@ def _named_numbers(text: str) -> set[tuple[str, str]]:
 
 
 def _proves_numbers(citations: Iterable[Citation], sentence: str) -> bool:
-    """Every number must be in a quote, or in the quoted document's name after the same word.
+    """Every number must be in a quote, or in the quoted source's name after the same word.
 
     With "flight 214" in the name, "flight 214" is fine and "214 people" is not.
     """
@@ -164,7 +164,7 @@ def _proves_numbers(citations: Iterable[Citation], sentence: str) -> bool:
     named: set[tuple[str, str]] = set()
     for citation in citations:
         quoted |= _numbers(citation.text)
-        named |= _named_numbers(citation.source.document_name)
+        named |= _named_numbers(citation.source.name)
 
     def remove(match: re.Match[str]) -> str:
         return " " if _named_numbers(match[0]) <= named else match[0]

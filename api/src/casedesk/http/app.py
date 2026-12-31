@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from casedesk.answer.hub import Hub
 from casedesk.config import Settings, load_settings
 from casedesk.core.envelope import Envelope, failure, success
 from casedesk.core.errors import STATUS, AppError
@@ -175,6 +176,9 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.visitor_asks = RateLimit(VISITOR_ASKS_A_DAY, 24 * 3600)
             app.state.embedder = embedder
             app.state.chat = chat
+            app.state.hub = None
+            if settings.hub_url and settings.hub_key:
+                app.state.hub = Hub(settings.hub_url, settings.hub_key.get_secret_value())
             app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
             app.state.uploader = Uploader(
                 pool,

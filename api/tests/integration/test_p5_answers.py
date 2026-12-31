@@ -161,6 +161,7 @@ def test_checked_sentences_in_order(client: TestClient, place: str, report: str)
                     "original_url": "https://example.org/a#page=1",
                 }
             ],
+            "live_citations": [],
         },
     )
     assert second[1]["ordinal"] == 2

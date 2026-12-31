@@ -11,6 +11,7 @@ import psycopg
 import pytest
 
 from casedesk.cli import Manifest, read_questions
+from casedesk.core.ids import new_id
 from casedesk.db.jobs import claim
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -90,6 +91,19 @@ def test_create_the_sample_workspace(run: Run, db: psycopg.Connection) -> None:
         (True, 5000)
     ]
     assert db.execute("SELECT 1 FROM app.memberships").fetchall() == []
+
+
+def test_live_items_are_switched_on_and_off(run: Run, db: psycopg.Connection) -> None:
+    id = run("workspace", "create", "Case one").stdout.strip()
+    other = run("workspace", "create", "Case two").stdout.strip()
+    rows = "SELECT id, hub_enabled FROM app.workspaces ORDER BY name"
+    assert db.execute(rows).fetchall() == [(id, False), (other, False)]
+    assert run("workspace", "live", id, "on").returncode == 0
+    assert db.execute(rows).fetchall() == [(id, True), (other, False)]
+    assert run("workspace", "live", id, "off").returncode == 0
+    assert db.execute(rows).fetchall() == [(id, False), (other, False)]
+    wrong = run("workspace", "live", new_id(), "on")
+    assert (wrong.returncode, wrong.stderr.strip()) == (1, "there is no such workspace")
 
 
 def test_ingest_makes_every_document_ready(

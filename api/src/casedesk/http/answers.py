@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel
 from casedesk.answer.service import (
     Asker,
     Finished,
+    LiveQuote,
     Quote,
     Shown,
     Stage,
@@ -52,7 +53,8 @@ class AskRequest(BaseModel):
     question: Question
     mode: Mode = Field(
         "documents",
-        description="`documents` searches once. `assistant` may search again, up to four times.",
+        description="`documents` searches once. `assistant` may take up to four steps: search"
+        " again or, if the workspace allows it, look at live items.",
     )
 
 
@@ -81,10 +83,22 @@ class CitationView(BaseModel):
     original_url: str | None
 
 
+class LiveCitationView(BaseModel):
+    """A quote from an item that the integration hub gave, as it was at that time."""
+
+    title: str
+    url: str
+    fetched_at: datetime
+    quote: str
+
+
 class SentenceView(BaseModel):
+    """At least one quote, from the documents or from live items."""
+
     ordinal: int
     text: str
     citations: list[CitationView]
+    live_citations: list[LiveCitationView]
 
 
 class DoneView(BaseModel):
@@ -185,8 +199,18 @@ def _citation(quote: Quote) -> CitationView:
 
 
 def _sentence(shown: Shown) -> SentenceView:
-    citations = [_citation(quote) for quote in shown.quotes]
-    return SentenceView(ordinal=shown.ordinal, text=shown.text, citations=citations)
+    return SentenceView(
+        ordinal=shown.ordinal,
+        text=shown.text,
+        citations=[_citation(quote) for quote in shown.quotes if isinstance(quote, Quote)],
+        live_citations=[
+            LiveCitationView(
+                title=quote.title, url=quote.url, fetched_at=quote.fetched_at, quote=quote.text
+            )
+            for quote in shown.quotes
+            if isinstance(quote, LiveQuote)
+        ],
+    )
 
 
 def _event(
@@ -230,7 +254,7 @@ async def ask(
     request_id: RequestId,
     body: AskRequest,
 ) -> AsyncIterable[ServerSentEvent]:
-    """Every sentence comes with quotes that were found in the documents, word for word.
+    """Every sentence comes with quotes that were found in the sources, word for word.
 
     A refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.
     If you stop reading, the model stops too, and nothing is saved.
@@ -247,6 +271,7 @@ async def ask(
         body.question,
         request_id=request_id,
         mode=body.mode,
+        hub=state.hub if access.workspace.hub_enabled else None,
     )
     try:
         async with aclosing(events):

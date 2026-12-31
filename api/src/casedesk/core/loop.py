@@ -14,7 +14,7 @@ UNKNOWN = "unknown"
 
 log = logging.getLogger(__name__)
 
-type Outcome = Literal["done", "refused", "failed", "timed_out"]
+type Outcome = Literal["done", "refused", "failed", "unavailable", "timed_out"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +47,10 @@ class ToolFailed(Exception):
     """The tool could not do its work. The loop goes on without it."""
 
 
+class ToolUnavailable(Exception):
+    """Another system, which the tool needs, can't be reached or used."""
+
+
 async def run_loop(
     first: tuple[str, BaseModel],
     choose: Callable[[Sequence[Step]], Awaitable[ToolCall | None]],
@@ -76,6 +80,8 @@ async def run_loop(
                 outcome = "refused"
             except ToolFailed:
                 outcome = "failed"
+            except ToolUnavailable:
+                outcome = "unavailable"
             except TimeoutError:
                 outcome = "timed_out"
         shown = name if name in tools else UNKNOWN

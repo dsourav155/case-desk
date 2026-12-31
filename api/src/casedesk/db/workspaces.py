@@ -25,6 +25,7 @@ class Workspace:
     role: Role
     retention_days: int | None
     answer_retention_days: int
+    hub_enabled: bool  # the assistant may also read live items from the hub
 
 
 async def create_workspace(
@@ -46,6 +47,14 @@ async def create_workspace(
     return id
 
 
+async def set_hub(connection: AsyncConnection, id: str, *, enabled: bool) -> bool:
+    """False if there is no such workspace."""
+    changed = await connection.execute(
+        "UPDATE app.workspaces SET hub_enabled = %s WHERE id = %s", (enabled, id)
+    )
+    return changed.rowcount == 1
+
+
 async def workspace_exists(connection: AsyncConnection, id: str) -> bool:
     found = await connection.execute("SELECT 1 FROM app.workspaces WHERE id = %s", (id,))
     return await found.fetchone() is not None
@@ -61,7 +70,7 @@ _SEEN_BY = """
                 WHEN w.is_sample AND %(is_visitor)s THEN 'visitor'
                 WHEN w.is_sample THEN 'viewer'
             END AS role,
-            w.retention_days, w.answer_retention_days
+            w.retention_days, w.answer_retention_days, w.hub_enabled
         FROM app.workspaces w
         LEFT JOIN app.memberships m ON m.workspace_id = w.id AND m.user_id = %(user)s
     ) seen WHERE role IS NOT NULL

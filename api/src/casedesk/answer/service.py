@@ -1,5 +1,7 @@
 """Answers a question from a workspace's documents, one checked sentence at a time.
 
+The assistant may use live items from the hub too.
+
 A full answer is saved, and copied for the next person who asks the same thing.
 """
 
@@ -9,17 +11,19 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import aclosing
 from dataclasses import asdict, dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 import psycopg
 
 from casedesk.answer import assistant
 from casedesk.answer.assistant import Assistant, Found, as_evidence
+from casedesk.answer.hub import Hub, LiveItems
 from casedesk.core.citations import Citation, Rejected, Sentence, check
+from casedesk.core.evidence import Evidence, LiveItem, Source
 from casedesk.core.ids import new_id
 from casedesk.core.loop import Step
 from casedesk.core.policy import Mode, Policy
@@ -30,6 +34,7 @@ from casedesk.db.repo import (
     NewAnswer,
     Repo,
     SavedAnswer,
+    SavedLiveQuote,
     SavedQuote,
     SavedSentence,
     SavedStep,
@@ -69,10 +74,18 @@ class Quote:
 
 
 @dataclass(frozen=True, slots=True)
+class LiveQuote:
+    title: str
+    url: str
+    fetched_at: datetime
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class Shown:
     ordinal: int
     text: str
-    quotes: tuple[Quote, ...]
+    quotes: tuple[Quote | LiveQuote, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,14 +139,15 @@ async def answer(
     *,
     request_id: str,
     mode: Mode = "documents",
+    hub: Hub | None = None,
 ) -> AsyncGenerator[Stage | Step | Shown | Finished]:
     """Read it inside `aclosing`, so that the model stops when the reader does.
 
     Raises ModelError only if no sentence was shown. Otherwise the answer is incomplete.
     If the reader leaves before the end, nothing is saved but the audit row.
+    Give a hub only if the workspace may use it.
     """
-    # First of all, so that nothing read later can change it. No workspace has the hub yet.
-    policy = Policy(mode, hub=False)
+    policy = Policy(mode, hub=hub is not None)  # first, so that nothing read later can change it
     tally = _Tally()
     answer_id = new_id()
     end = None  # no limit but the model's own
@@ -179,25 +193,29 @@ async def answer(
 
     steps: list[Step] = []
     shown_documents: set[str] = set()
+    evidence: Mapping[str, Evidence]
     if policy.names:
-        helper = Assistant(model, question, look_up, policy)
+        live = LiveItems(hub, policy.hub_ids) if hub else None
+        helper = Assistant(model, question, look_up, policy, live=live)
         async with aclosing(helper.steps()) as taken:
             async for step in taken:
                 steps.append(step)
                 _log_step(step, workspace_id, request_id)
                 yield step
         found, shown_documents = helper.found, helper.shown_documents
+        evidence = helper.evidence
     else:
         found = await look_up(question)
+        evidence = as_evidence(found)
     documents = {document.id: document for _, document in found}
-    evidence = as_evidence(found)
     async with pool.connection() as connection:
         repo = for_workspace(connection, workspace_id)
         page_starts = await repo.get_page_starts([passage.id for passage, _ in found])
     tally.searched_ms = tally.now()
 
     status = "not_found"
-    if not found and any(step.outcome in ("failed", "timed_out") for step in steps):
+    could_not = ("failed", "unavailable", "timed_out")
+    if not evidence and any(step.outcome in could_not for step in steps):
         status = "incomplete"  # it could not look everywhere, so it can't say that nothing is there
     shown: list[Sentence] = []
     kept: list[SavedSentence] = []
@@ -236,7 +254,9 @@ async def answer(
         status=status,
         model=model.name,
         sentences=kept,
-        document_ids=sorted({s.document_id for s in evidence.values()} | shown_documents),
+        document_ids=sorted(
+            {s.document_id for s in evidence.values() if isinstance(s, Source)} | shown_documents
+        ),
         cache_key=key
         if _reusable(status, asker) and not degraded and mode == "documents"
         else None,
@@ -320,11 +340,13 @@ async def show_saved(repo: Repo, saved: SavedAnswer) -> list[Shown]:
 
 
 def _show(ordinal: int, sentence: SavedSentence, documents: dict[str, Document]) -> Shown:
-    quotes = [
+    quotes = tuple(
         Quote(documents[q.document_id], q.page, q.start_offset, q.end_offset, q.text)
+        if isinstance(q, SavedQuote)
+        else LiveQuote(q.title, q.url, q.fetched_at, q.text)
         for q in sentence.quotes
-    ]
-    return Shown(ordinal, sentence.text, tuple(quotes))
+    )
+    return Shown(ordinal, sentence.text, quotes)
 
 
 def _log_step(step: Step, workspace_id: str, request_id: str) -> None:
@@ -373,8 +395,12 @@ async def _lines(pieces: AsyncIterator[str | Usage]) -> AsyncIterator[str]:
         yield rest
 
 
-def _quote(citation: Citation, page_starts: dict[str, list[tuple[int, int]]]) -> SavedQuote:
+def _quote(
+    citation: Citation, page_starts: dict[str, list[tuple[int, int]]]
+) -> SavedQuote | SavedLiveQuote:
     source = citation.source
+    if isinstance(source, LiveItem):
+        return SavedLiveQuote(source.name, source.url, source.fetched_at, citation.text)
     page = source.page  # where the passage starts; the quote may be on the next one
     for start, number in page_starts.get(source.passage_id, []):
         if start <= citation.start:
