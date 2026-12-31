@@ -2322,6 +2322,1359 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/members": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "List members",
+        "description": "For owners, in the order they joined.",
+        "operationId": "members_list_all",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_MemberView__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/members/{user_id}": {
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Remove a member",
+        "description": "Works from their next request. The last owner can't be removed.",
+        "operationId": "members_remove",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[^\\x00]+$",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MemberView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "CONFLICT": {
+                    "summary": "This can't be done in the current state.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "CONFLICT",
+                        "message": "This can't be done in the current state."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/invites": {
+      "get": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "List open invites",
+        "description": "For owners, newest first: those that can still be used.",
+        "operationId": "invites_list_open",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_InviteView__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Invite someone",
+        "description": "Lets one person in as a viewer, within 7 days. Send them the token yourself.",
+        "operationId": "invites_create",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NewInviteView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/invites/{invite_id}": {
+      "delete": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Cancel an invite",
+        "description": "Not found if it was used already, or has expired.",
+        "operationId": "invites_cancel",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invite Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_InviteView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invites/accept": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Join a workspace",
+        "description": "The token is in the body, because addresses end up in logs.\n\nMembers get their workspace back, and don't use up the invite. Visitors can't join.",
+        "operationId": "invites_accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Workspace_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "summary": "This is too large.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "This is too large."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/workspaces/{workspace_id}/audit": {
       "get": {
         "tags": [
@@ -2569,6 +3922,21 @@
   },
   "components": {
     "schemas": {
+      "AcceptRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "AcceptRequest"
+      },
       "AnswerEvent": {
         "anyOf": [
           {
@@ -3155,6 +4523,90 @@
         ],
         "title": "Envelope[DocumentView]"
       },
+      "Envelope_InviteView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/InviteView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[InviteView]"
+      },
+      "Envelope_MemberView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MemberView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[MemberView]"
+      },
+      "Envelope_NewInviteView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/NewInviteView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[NewInviteView]"
+      },
       "Envelope_PageView_": {
         "properties": {
           "ok": {
@@ -3267,6 +4719,70 @@
         ],
         "title": "Envelope[Workspace]"
       },
+      "Envelope_list_InviteView__": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/InviteView"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[list[InviteView]]"
+      },
+      "Envelope_list_MemberView__": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MemberView"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[list[MemberView]]"
+      },
       "Envelope_list_Workspace__": {
         "properties": {
           "ok": {
@@ -3375,6 +4891,102 @@
           "request_id"
         ],
         "title": "Failure"
+      },
+      "InviteView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "const": "viewer",
+            "title": "Role"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "InviteView"
+      },
+      "MemberView": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "viewer"
+            ],
+            "title": "Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "role",
+          "created_at"
+        ],
+        "title": "MemberView"
+      },
+      "NewInviteView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "const": "viewer",
+            "title": "Role"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Shown only now. Whoever has it can join, once."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "expires_at",
+          "created_at",
+          "token"
+        ],
+        "title": "NewInviteView"
       },
       "PageView": {
         "properties": {

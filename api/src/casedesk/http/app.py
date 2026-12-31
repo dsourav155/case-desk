@@ -33,6 +33,7 @@ from casedesk.http.documents import UPLOADS_AT_ONCE
 from casedesk.http.documents import router as documents
 from casedesk.http.failures import as_app_error
 from casedesk.http.limits import RateLimit
+from casedesk.http.members import accepting, invites, members
 from casedesk.http.request import RequestId
 from casedesk.http.search import router as search
 from casedesk.http.workspaces import router as workspaces
@@ -230,6 +231,9 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(documents)
     app.include_router(search)
     app.include_router(answers)
+    app.include_router(members)
+    app.include_router(invites)
+    app.include_router(accepting)
     app.include_router(audit)
     return app
 

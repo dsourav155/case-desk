@@ -20,6 +20,7 @@ type Action = Literal[
     "own_answers",
     "upload",
     "delete",
+    "members",  # see who is in, and the open invites
     "invite",
     "remove_member",
     "settings",
@@ -30,7 +31,7 @@ type Action = Literal[
 _SHARED: frozenset[Action] = frozenset({"view", "search", "ask", "own_answers"})
 ALLOWED: dict[Role, frozenset[Action]] = {
     "owner": _SHARED
-    | {"upload", "delete", "invite", "remove_member", "settings", "usage", "audit"},
+    | {"upload", "delete", "members", "invite", "remove_member", "settings", "usage", "audit"},
     "viewer": _SHARED,
     "visitor": _SHARED,
 }

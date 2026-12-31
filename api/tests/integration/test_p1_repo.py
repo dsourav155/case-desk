@@ -59,6 +59,8 @@ async def db(address: Callable[[str], str]) -> AsyncIterator[psycopg.AsyncConnec
         await for_workspace(connection, "a").add_document(document("a"), PAGES)
         await add_answer(connection, "answer-a", "a", "user-a")
         await connection.execute("UPDATE app.answers SET is_sample = true")
+        await connection.execute("INSERT INTO app.memberships VALUES ('a', 'user-a', 'viewer')")
+        await for_workspace(connection, "a").add_invite("invite-a", b"a" * 32, timedelta(days=1))
         await add_audit(connection, "a", "user-a", "upload", "doc-a", "done", "r")
         yield connection
 
@@ -155,6 +157,8 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
     "find_reusable": reusable,
+    "list_members": lambda repo: repo.list_members(),
+    "list_invites": lambda repo: repo.list_invites(),
     "list_audit": lambda repo: repo.list_audit(limit=50),
     "get_content_version": version,
 }
@@ -183,11 +187,26 @@ async def b_removes_all_samples(b: Repo) -> None:
     await b.remove_samples(keep=[])
 
 
+async def b_removes_a_member_of_a(b: Repo) -> None:
+    assert not await b.remove_member("user-a")
+
+
+async def b_cancels_an_invite_of_a(b: Repo) -> None:
+    assert not await b.cancel_invite("invite-a")
+
+
+async def b_invites(b: Repo) -> None:
+    await b.add_invite("invite-b", b"b" * 32, timedelta(days=1))
+
+
 WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "add_document": [b_adds_the_same_file, b_reuses_a_document_id],
     "save_passages": [b_saves_passages_for_a_document_of_a],
     "save_answer": [b_saves_an_answer_from_a_document_of_a],
     "remove_samples": [b_removes_all_samples],
+    "remove_member": [b_removes_a_member_of_a],
+    "cancel_invite": [b_cancels_an_invite_of_a],
+    "add_invite": [b_invites],
 }
 
 
@@ -222,6 +241,8 @@ async def everything_of_a(db: psycopg.AsyncConnection) -> list[object]:
         "SELECT to_jsonb(t) FROM app.passage_terms t WHERE workspace_id = 'a' ORDER BY term",
         "SELECT to_jsonb(w) FROM app.workspaces w WHERE id = 'a'",
         "SELECT to_jsonb(a) FROM app.answers a WHERE workspace_id = 'a' ORDER BY id",
+        "SELECT to_jsonb(m) FROM app.memberships m WHERE workspace_id = 'a' ORDER BY user_id",
+        "SELECT to_jsonb(i) FROM app.invites i WHERE workspace_id = 'a' ORDER BY id",
     ):
         found += await (await db.execute(query)).fetchall()
     return found

@@ -1,5 +1,6 @@
 """Workspaces, and who is in them. Only the command line creates them."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import Literal
 
@@ -7,6 +8,7 @@ from psycopg import AsyncConnection
 from psycopg.rows import class_row
 
 from casedesk.core.ids import new_id
+from casedesk.db.audit import add_audit
 
 # How much of the day's free model allowance one workspace may use.
 DAILY_NEURONS = 2000
@@ -85,3 +87,53 @@ async def list_workspaces(
             _SEEN_BY + " ORDER BY name, id", {"user": user_id, "is_visitor": is_visitor}
         )
         return await cursor.fetchall()
+
+
+def hash_token(token: str) -> bytes:
+    """Only this is kept. A plain hash is enough, because a token is 32 random bytes."""
+    return hashlib.sha256(token.encode()).digest()
+
+
+async def accept_invite(
+    connection: AsyncConnection, token: str, user_id: str, request_id: str
+) -> Workspace | None:
+    """Lets this person in, once. None if the token is used, expired or unknown.
+
+    Not for visitors. Members just get their workspace, and the invite stays unused.
+    """
+    async with connection.transaction():
+        # Locked, so of two people at the same moment, the second finds it used.
+        found = await connection.execute(
+            "SELECT id, workspace_id, role, used_at IS NULL AND expires_at > now()"
+            " FROM app.invites WHERE token_hash = %s FOR UPDATE",
+            (hash_token(token),),
+        )
+        invite = await found.fetchone()
+        if invite is None:
+            return None
+        id, workspace_id, role, is_open = invite
+        joined = False
+        if is_open:
+            # Does nothing for a member, or if this person is joining with another link right now.
+            added = await connection.execute(
+                "INSERT INTO app.memberships (workspace_id, user_id, role) VALUES (%s, %s, %s)"
+                " ON CONFLICT DO NOTHING",
+                (workspace_id, user_id, role),
+            )
+            joined = added.rowcount == 1
+        if joined:
+            await connection.execute("UPDATE app.invites SET used_at = now() WHERE id = %s", (id,))
+            await add_audit(
+                connection, workspace_id, user_id, "accept_invite", id, "done", request_id
+            )
+        else:
+            member = await connection.execute(
+                "SELECT 1 FROM app.memberships WHERE workspace_id = %s AND user_id = %s",
+                (workspace_id, user_id),
+            )
+            if await member.fetchone() is None:
+                await add_audit(
+                    connection, workspace_id, user_id, "accept_invite", id, "refused", request_id
+                )
+                return None
+        return await find_workspace(connection, workspace_id, user_id, is_visitor=False)

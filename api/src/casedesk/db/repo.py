@@ -135,6 +135,25 @@ class AuditEntry:
     created_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class Member:
+    user_id: str
+    role: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Invite:
+    id: str
+    role: str
+    expires_at: datetime
+    created_at: datetime
+
+
+class LastOwner(Exception):
+    """Removing this member would leave the workspace without an owner."""
+
+
 # One statement, so an answer that is being deleted is read whole or not at all.
 _SAVED_ANSWER = """
     SELECT a.id, a.mode, a.question, a.status, a.created_at,
@@ -525,6 +544,69 @@ class Repo:
                 },
             )
             return await cursor.fetchall()
+
+    async def list_members(self) -> list[Member]:
+        async with self._connection.cursor(row_factory=class_row(Member)) as cursor:
+            await cursor.execute(
+                "SELECT user_id, role, created_at FROM app.memberships WHERE workspace_id = %s"
+                " ORDER BY created_at, user_id",
+                (self._workspace_id,),
+            )
+            return await cursor.fetchall()
+
+    async def remove_member(self, user_id: str) -> Member | None:
+        """None if there is no such member. Raises LastOwner, and changes nothing."""
+        async with (
+            self._connection.transaction(),
+            self._connection.cursor(row_factory=class_row(Member)) as cursor,
+        ):
+            # Locked, so two owners who remove each other at the same moment take turns.
+            owners = await self._connection.execute(
+                "SELECT user_id FROM app.memberships WHERE workspace_id = %s AND role = 'owner'"
+                " ORDER BY user_id FOR UPDATE",
+                (self._workspace_id,),
+            )
+            if await owners.fetchall() == [(user_id,)]:
+                raise LastOwner
+            await cursor.execute(
+                "DELETE FROM app.memberships WHERE workspace_id = %s AND user_id = %s"
+                " RETURNING user_id, role, created_at",
+                (self._workspace_id, user_id),
+            )
+            return await cursor.fetchone()
+
+    async def add_invite(self, id: str, token_hash: bytes, lasts: timedelta) -> Invite:
+        async with self._connection.cursor(row_factory=class_row(Invite)) as cursor:
+            await cursor.execute(
+                "INSERT INTO app.invites (id, workspace_id, token_hash, role, expires_at)"
+                " VALUES (%s, %s, %s, 'viewer', now() + %s)"
+                " RETURNING id, role, expires_at, created_at",
+                (id, self._workspace_id, token_hash, lasts),
+            )
+            [invite] = await cursor.fetchall()
+            return invite
+
+    async def list_invites(self) -> list[Invite]:
+        """Those that can still be used, newest first."""
+        async with self._connection.cursor(row_factory=class_row(Invite)) as cursor:
+            await cursor.execute(
+                "SELECT id, role, expires_at, created_at FROM app.invites"
+                " WHERE workspace_id = %s AND used_at IS NULL AND expires_at > now()"
+                " ORDER BY id DESC",
+                (self._workspace_id,),
+            )
+            return await cursor.fetchall()
+
+    async def cancel_invite(self, id: str) -> Invite | None:
+        """None if it can't be used anyway."""
+        async with self._connection.cursor(row_factory=class_row(Invite)) as cursor:
+            await cursor.execute(
+                "DELETE FROM app.invites WHERE workspace_id = %s AND id = %s"
+                " AND used_at IS NULL AND expires_at > now()"
+                " RETURNING id, role, expires_at, created_at",
+                (self._workspace_id, id),
+            )
+            return await cursor.fetchone()
 
     async def list_audit(self, *, before: int | None = None, limit: int) -> list[AuditEntry]:
         """Newest first. `before` is the id of the last one already seen."""

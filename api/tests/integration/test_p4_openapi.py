@@ -81,10 +81,12 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         assert needed <= documented, route.path
         actions = [d.action for d in _dependencies(route.dependant) if isinstance(d, Allow)]
         refused = any(action not in ALLOWED[role] for action in actions for role in ALLOWED)
-        assert ("FORBIDDEN" in documented) == refused, route.path
-        assert ("NOT_FOUND" in documented) == bool(actions), route.path
+        # Not in a workspace yet, but visitors are refused and the invite may not exist.
+        joins = route.path == "/v1/invites/accept"
+        assert ("FORBIDDEN" in documented) == (refused or joins), route.path
+        assert ("NOT_FOUND" in documented) == (bool(actions) or joins), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 13
+    assert seen == len(OPERATIONS) == 19
 
 
 def test_names_for_generated_clients() -> None:
@@ -104,6 +106,12 @@ def test_names_for_generated_clients() -> None:
         "answers_ask",
         "answers_list_mine",
         "answers_get_one",
+        "members_list_all",
+        "members_remove",
+        "invites_list_open",
+        "invites_create",
+        "invites_cancel",
+        "invites_accept",
         "audit_list_all",
     ]
 
