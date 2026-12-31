@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "case-desk",
-    "description": "Search a workspace's documents. Every reply has the same shape, and every `/v1` route needs a token from the web app.",
+    "description": "Ask questions about a workspace's documents, or search them. Every JSON reply has the same shape, and every `/v1` route needs a token from the web app.",
     "version": "0.1.0"
   },
   "paths": {
@@ -1659,10 +1659,334 @@
           }
         }
       }
+    },
+    "/v1/workspaces/{workspace_id}/answers": {
+      "post": {
+        "tags": [
+          "answers"
+        ],
+        "summary": "Ask a question",
+        "description": "Every sentence comes with quotes that were found in the documents, word for word.\n\nA refusal is an ordinary JSON error. Once events have started, a failure is an `error` event.\nIf you stop reading, the model stops too.",
+        "operationId": "answers_ask",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Events: `status` while it works, a `sentence` each time one has passed the check, then `done` or `error`. After `error`, sentences already sent are still checked, but the answer is not complete.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "summary": "This is too large.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "This is too large."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AnswerEvent": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/StatusEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SentenceEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DoneEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorEvent"
+          }
+        ],
+        "title": "AnswerEvent",
+        "description": "One event. `event` is its name and `data` is JSON."
+      },
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest"
+      },
+      "CitationView": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "start_offset": {
+            "type": "integer",
+            "title": "Start Offset"
+          },
+          "end_offset": {
+            "type": "integer",
+            "title": "End Offset"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "original_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "document_name",
+          "page",
+          "start_offset",
+          "end_offset",
+          "quote",
+          "original_url"
+        ],
+        "title": "CitationView"
+      },
       "Code": {
         "type": "string",
         "enum": [
@@ -1804,6 +2128,49 @@
         ],
         "title": "DocumentView"
       },
+      "DoneEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "const": "done",
+            "title": "Event",
+            "default": "done"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DoneView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "DoneEvent"
+      },
+      "DoneView": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/casedesk__answer__service__Status"
+          },
+          "closest": {
+            "items": {
+              "$ref": "#/components/schemas/PassageView"
+            },
+            "type": "array",
+            "title": "Closest"
+          },
+          "degraded": {
+            "type": "boolean",
+            "title": "Degraded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "closest",
+          "degraded"
+        ],
+        "title": "DoneView"
+      },
       "Envelope_DocumentList_": {
         "properties": {
           "ok": {
@@ -1924,7 +2291,7 @@
             "title": "Ok"
           },
           "data": {
-            "$ref": "#/components/schemas/Status"
+            "$ref": "#/components/schemas/casedesk__http__app__Status"
           },
           "error": {
             "type": "null",
@@ -2034,6 +2401,24 @@
           "message"
         ],
         "title": "ErrorBody"
+      },
+      "ErrorEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "const": "error",
+            "title": "Event",
+            "default": "error"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "ErrorEvent"
       },
       "Failure": {
         "properties": {
@@ -2226,17 +2611,85 @@
         ],
         "title": "SearchResults"
       },
-      "Status": {
+      "SentenceEvent": {
         "properties": {
-          "status": {
+          "event": {
             "type": "string",
-            "const": "ok",
-            "title": "Status",
-            "default": "ok"
+            "const": "sentence",
+            "title": "Event",
+            "default": "sentence"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SentenceView"
           }
         },
         "type": "object",
-        "title": "Status"
+        "required": [
+          "data"
+        ],
+        "title": "SentenceEvent"
+      },
+      "SentenceView": {
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationView"
+            },
+            "type": "array",
+            "title": "Citations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ordinal",
+          "text",
+          "citations"
+        ],
+        "title": "SentenceView"
+      },
+      "StageView": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "searching",
+              "reading",
+              "writing"
+            ],
+            "title": "Stage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage"
+        ],
+        "title": "StageView"
+      },
+      "StatusEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "const": "status",
+            "title": "Event",
+            "default": "status"
+          },
+          "data": {
+            "$ref": "#/components/schemas/StageView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "StatusEvent"
       },
       "Workspace": {
         "properties": {
@@ -2281,6 +2734,26 @@
           "answer_retention_days"
         ],
         "title": "Workspace"
+      },
+      "casedesk__answer__service__Status": {
+        "type": "string",
+        "enum": [
+          "answered",
+          "not_found",
+          "incomplete"
+        ]
+      },
+      "casedesk__http__app__Status": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          }
+        },
+        "type": "object",
+        "title": "Status"
       }
     },
     "securitySchemes": {

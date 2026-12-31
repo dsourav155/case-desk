@@ -17,33 +17,34 @@ from pydantic import BaseModel
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
-from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from casedesk.config import Settings, load_settings
 from casedesk.core.envelope import Envelope, failure, success
-from casedesk.core.errors import STATUS, AppError, Detail
+from casedesk.core.errors import STATUS, AppError
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
+from casedesk.http.answers import ASKS_A_MINUTE, VISITOR_ASKS_A_DAY
+from casedesk.http.answers import router as answers
 from casedesk.http.auth import TokenChecker
 from casedesk.http.describe import errors, operation_id
 from casedesk.http.documents import UPLOADS_AT_ONCE
 from casedesk.http.documents import router as documents
+from casedesk.http.failures import as_app_error
 from casedesk.http.limits import RateLimit
 from casedesk.http.request import RequestId
 from casedesk.http.search import router as search
 from casedesk.http.workspaces import router as workspaces
-from casedesk.intake.extract import Extractor, FileRefused
+from casedesk.intake.extract import Extractor
 from casedesk.intake.upload import Uploader
 from casedesk.intake.worker import Worker
-from casedesk.llm.client import ModelBusy, ModelError
+from casedesk.llm.chat import open_chat
 from casedesk.llm.embed import open_embedder
 
 __all__ = ["SCHEMA", "RequestId", "create_app", "description"]
 
 SCHEMA = "0004"  # the newest migration this code needs
 READY_SECONDS = 1
-MAX_DETAILS = 10
 MAX_BODY = 64 * 1024
 REQUESTS_A_MINUTE = 60  # for each user
 SAFETY_HEADERS = {
@@ -59,41 +60,8 @@ _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 log = logging.getLogger(__name__)
 
 
-def _details(error: RequestValidationError) -> list[Detail]:
-    """Where the mistakes are. The values sent are left out."""
-    return [
-        Detail(field=".".join(map(str, mistake["loc"]))[:100], message=mistake["msg"])
-        for mistake in error.errors()[:MAX_DETAILS]
-    ]
-
-
-def _as_app_error(error: Exception) -> AppError:
-    match error:
-        case AppError():
-            return error
-        case FileRefused():
-            return AppError(error.code)
-        case ModelBusy():
-            return AppError("MODEL_BUSY")
-        case ModelError():
-            return AppError("MODEL_ERROR")
-        case psycopg.OperationalError():  # includes waiting too long for a connection
-            return AppError("UNAVAILABLE")
-        case RequestValidationError():
-            return AppError("VALIDATION_ERROR", details=_details(error))
-        case ClientDisconnect():  # nobody is left to read this, but it isn't our failure
-            return AppError("VALIDATION_ERROR")
-        case HTTPException(status_code=413):
-            return AppError("PAYLOAD_TOO_LARGE")
-        case HTTPException(status_code=404 | 405):
-            return AppError("NOT_FOUND")
-        case HTTPException() if error.status_code < 500:
-            return AppError("VALIDATION_ERROR")
-    return AppError("INTERNAL_ERROR")
-
-
 async def _respond(request: Request, error: Exception) -> JSONResponse:
-    shown = _as_app_error(error)
+    shown = as_app_error(error)
     request.state.failure = (shown.code, error)
     headers = {}
     if shown.retry_after is not None:
@@ -196,10 +164,14 @@ def create_app(settings: Settings) -> FastAPI:
             open_pool(settings.database_url.get_secret_value()) as pool,
             httpx2.AsyncClient(timeout=5) as client,
             open_embedder(settings) as embedder,
+            open_chat(settings) as chat,
         ):
             app.state.pool = pool
             app.state.requests = RateLimit(REQUESTS_A_MINUTE, 60)
+            app.state.asks = RateLimit(ASKS_A_MINUTE, 60)
+            app.state.visitor_asks = RateLimit(VISITOR_ASKS_A_DAY, 24 * 3600)
             app.state.embedder = embedder
+            app.state.chat = chat
             app.state.tokens = TokenChecker(client, settings.jwks_url, settings.web_origin)
             app.state.uploader = Uploader(
                 pool,
@@ -218,8 +190,8 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = FastAPI(
         title="case-desk",
-        description="Search a workspace's documents. Every reply has the same shape, and every"
-        " `/v1` route needs a token from the web app.",
+        description="Ask questions about a workspace's documents, or search them. Every JSON reply"
+        " has the same shape, and every `/v1` route needs a token from the web app.",
         generate_unique_id_function=operation_id,
         lifespan=lifespan,
         openapi_url=None,
@@ -256,6 +228,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(workspaces)
     app.include_router(documents)
     app.include_router(search)
+    app.include_router(answers)
     return app
 
 

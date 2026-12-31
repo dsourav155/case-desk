@@ -27,6 +27,12 @@ class Citation:
     start: int  # in the document
     end: int
 
+    @property
+    def text(self) -> str:
+        """The source's own words, not the model's copy of them."""
+        offset = self.source.start_offset
+        return self.source.text[self.start - offset : self.end - offset]
+
 
 @dataclass(frozen=True, slots=True)
 class Sentence:
@@ -60,13 +66,30 @@ class _Nothing(_Strict):
 _WRITTEN: TypeAdapter[_Line | _Nothing] = TypeAdapter(_Line | _Nothing)
 
 
+# gemma sometimes forgets the "]" on every line of an answer. After the end it may add a label, or
+# commas and brackets, as if the lines were one long list.
+FORGOTTEN_BRACKET = re.compile(r'"\}(?=\s*,\s*"s"\s*:)')
+AFTER_THE_END = re.compile(r'(?<=")\}(?:\s*,\s*"id"\s*:\s*"S\d+"\s*\}|[\s,\]}]*)$')
+
+
+def _mend(line: str) -> str:
+    """Only the shape. The quote and the sentence are checked as strictly as any other."""
+    return FORGOTTEN_BRACKET.sub('"}]', AFTER_THE_END.sub("}", line, count=1), count=1)
+
+
+def _read(line: str) -> _Line | _Nothing | None:
+    try:
+        return _WRITTEN.validate_json(line)
+    except ValidationError:
+        return None
+
+
 def check(line: str, evidence: Mapping[str, Source]) -> Sentence | Rejected | None:
     """One line of the model's answer. None if it says that the sources have no answer."""
     if len(line.encode(errors="replace")) > MAX_LINE:
         return Rejected("too_long")
-    try:
-        written = _WRITTEN.validate_json(line)
-    except ValidationError:
+    written = _read(line) or _read(_mend(line))
+    if written is None:
         return Rejected("shape")
     if isinstance(written, _Nothing):
         return None
@@ -88,16 +111,10 @@ def check(line: str, evidence: Mapping[str, Source]) -> Sentence | Rejected | No
             return Rejected("quote")
         start, end = place
         citations.append(Citation(source, source.start_offset + start, source.start_offset + end))
-    # From the source and not from the model's copy of it.
-    proven = {n for c in citations for n in _numbers(_cited_text(c))}
+    proven = {n for c in citations for n in _numbers(c.text)}
     if not _numbers(text) <= proven:
         return Rejected("number")
     return Sentence(text, tuple(citations))
-
-
-def _cited_text(citation: Citation) -> str:
-    offset = citation.source.start_offset
-    return citation.source.text[citation.start - offset : citation.end - offset]
 
 
 # --- The sentence ---

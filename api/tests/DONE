@@ -46,3 +46,4 @@ tests/unit/test_p5_chat.py
 tests/unit/test_p5_pricing.py
 tests/unit/test_p5_evidence.py
 tests/unit/test_p5_citations.py
+tests/integration/test_p5_answers.py

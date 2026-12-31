@@ -81,6 +81,12 @@ async def words(repo: Repo) -> object:
     return await repo.search_by_words("word", 50)
 
 
+async def page_starts(repo: Repo) -> object:
+    """Also gives a's document a passage that runs over onto its second page first."""
+    await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 7, "One Two")])
+    return await repo.get_page_starts(["p"])
+
+
 async def built_in(repo: Repo) -> object:
     await words(repo)
     return await repo.search_built_in("word", 50)
@@ -94,6 +100,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "list_documents": lambda repo: repo.list_documents(),
     "get_page": lambda repo: repo.get_page("doc-a", 1),
     "list_pages": lambda repo: repo.list_pages("doc-a"),
+    "get_page_starts": page_starts,
     "search_by_meaning": search,
     "list_vectors": list_vectors,
     "search_by_words": words,

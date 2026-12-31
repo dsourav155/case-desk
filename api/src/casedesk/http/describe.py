@@ -13,8 +13,12 @@ IN_WORKSPACE: tuple[Code, ...] = (*SIGNED_IN, "NOT_FOUND", "VALIDATION_ERROR")
 _MAY_SAY_WHEN = {429, 503}
 
 
-def errors(*codes: Code) -> dict[int | str, dict[str, Any]]:
-    """For a route's `responses`. A crash is possible anywhere, so it is always added."""
+def errors(*codes: Code, before_events: bool = False) -> dict[int | str, dict[str, Any]]:
+    """For a route's `responses`. A crash is possible anywhere, so it is always added.
+
+    before_events: the route sends events, but its errors are still JSON. FastAPI would describe
+    a "model" as events too, so there the shape is named directly.
+    """
     by_status: dict[int, list[Code]] = {}
     for code in dict.fromkeys((*codes, "INTERNAL_ERROR")):
         by_status.setdefault(STATUS[code], []).append(code)
@@ -37,6 +41,10 @@ def errors(*codes: Code) -> dict[int | str, dict[str, Any]]:
                 }
             },
         }
+        if before_events:
+            del described[status]["model"]
+            json_reply = described[status]["content"]["application/json"]
+            json_reply["schema"] = {"$ref": "#/components/schemas/Failure"}
         if status in _MAY_SAY_WHEN:
             described[status]["headers"] = {
                 "Retry-After": {

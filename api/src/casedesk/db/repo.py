@@ -185,6 +185,20 @@ class Repo:
             )
             return await cursor.fetchall()
 
+    async def get_page_starts(self, passage_ids: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
+        """For passages that run over onto another page: where each new page starts, and its number."""
+        cursor = await self._connection.execute(
+            "SELECT p.id, g.start_offset, g.number FROM app.passages p"
+            " JOIN app.pages g ON g.document_id = p.document_id"
+            " AND g.start_offset > p.start_offset AND g.start_offset < p.end_offset"
+            " WHERE p.workspace_id = %s AND p.id = ANY(%s) ORDER BY g.start_offset",
+            (self._workspace_id, list(passage_ids)),
+        )
+        starts: dict[str, list[tuple[int, int]]] = {}
+        for passage_id, start, number in await cursor.fetchall():
+            starts.setdefault(passage_id, []).append((start, number))
+        return starts
+
     async def save_passages(
         self, document_id: str, attempt: int, passages: Sequence[NewPassage]
     ) -> bool:

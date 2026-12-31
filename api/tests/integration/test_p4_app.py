@@ -297,7 +297,11 @@ def test_every_route_answers_with_an_envelope(settings: Settings) -> None:
     api = create_app(settings).openapi()
     for path, methods in api["paths"].items():
         for method, operation in methods.items():
-            schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+            content = operation["responses"]["200"]["content"]
+            if path.endswith("/answers") and method == "post":
+                assert list(content) == ["text/event-stream"]
+                continue
+            schema = content["application/json"]["schema"]
             assert "/Envelope" in schema.get("$ref", ""), (method, path)
 
 

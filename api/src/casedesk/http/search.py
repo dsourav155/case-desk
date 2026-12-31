@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from casedesk.core.envelope import Envelope, success
-from casedesk.db.repo import for_workspace
+from casedesk.db.repo import Document, Match, for_workspace
 from casedesk.db.search import search
 from casedesk.http.access import Access, Allow
 from casedesk.http.describe import IN_WORKSPACE, errors
@@ -52,6 +52,20 @@ class SearchResults(BaseModel):
     degraded: bool
 
 
+def passage_view(passage: Match, document: Document) -> PassageView:
+    return PassageView(
+        passage_id=passage.id,
+        document_id=document.id,
+        document_name=document.name,
+        page=passage.page,
+        start_offset=passage.start_offset,
+        end_offset=passage.end_offset,
+        text=passage.text,
+        score=passage.score,
+        original_url=original_page(document, passage.page),
+    )
+
+
 @router.post(
     "", summary="Search the documents", responses=errors(*IN_WORKSPACE, "PAYLOAD_TOO_LARGE")
 )
@@ -74,17 +88,7 @@ async def passages(
         found = await repo.get_documents(list({p.document_id for p in results.passages}))
     documents = {document.id: document for document in found}
     views = [
-        PassageView(
-            passage_id=passage.id,
-            document_id=document.id,
-            document_name=document.name,
-            page=passage.page,
-            start_offset=passage.start_offset,
-            end_offset=passage.end_offset,
-            text=passage.text,
-            score=passage.score,
-            original_url=original_page(document, passage.page),
-        )
+        passage_view(passage, document)
         for passage in results.passages
         # Not there: deleted since the search.
         if (document := documents.get(passage.document_id))

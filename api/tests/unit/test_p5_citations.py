@@ -246,6 +246,24 @@ def test_bad_lines(written: str, expected: str) -> None:
     assert reason(json.dumps({"c": [GOOD, GOOD], "s": "Fine."})) is None
 
 
+@pytest.mark.parametrize("end", ["}", '}, "id": "S2"}', "},", "}]}"])
+def test_a_forgotten_bracket_is_forgiven_but_nothing_else(end: str) -> None:
+    """Real lines from a model that forgot it in a whole answer, which was then lost."""
+
+    def written(quote: str, sentence: str) -> str:
+        return f'{{"c": [{{"id": "S2", "q": "{quote}"}}, "s": "{sentence}"{end}'
+
+    good = "The runway was wet and the wind"
+    checked = check(written(good, "The runway was wet."), EVIDENCE)
+    assert isinstance(checked, Sentence)
+    assert checked.text == "The runway was wet."
+    assert reason(written("The runway was dry and the wind", "It was dry.")) == "quote"
+    assert reason(written(good, "It was 7.")) == "number"
+    assert reason(written(good, "See www.evil.example")) == "text"
+    assert reason(written(good, "It was wet.").replace("S2", "S9")) == "source"
+    assert reason(written(good, "It was wet.").replace('"s"', '"x"')) == "shape"
+
+
 def test_whatever_is_accepted_is_really_there() -> None:
     """Random pieces of a text, some of them damaged."""
     rng = random.Random(5)  # noqa: S311

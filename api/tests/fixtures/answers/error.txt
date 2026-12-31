@@ -1,0 +1,9 @@
+event: status
+data: {"stage":"searching"}
+
+event: status
+data: {"stage":"reading"}
+
+event: error
+data: {"code":"MODEL_BUSY","message":"The AI model is busy. Try again later.","details":null}
+

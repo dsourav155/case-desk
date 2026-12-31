@@ -24,7 +24,7 @@ def codes(operation: dict[str, Any]) -> set[str]:
     return {
         code
         for reply in operation["responses"].values()
-        for code in reply["content"]["application/json"].get("examples", {})
+        for code in reply["content"].get("application/json", {}).get("examples", {})
     }
 
 
@@ -37,6 +37,9 @@ def test_errors_have_their_status_shape_and_example(
     path: str, method: str, operation: dict[str, Any]
 ) -> None:
     for status, reply in operation["responses"].items():
+        if "text/event-stream" in reply["content"]:
+            assert status == "200"
+            continue
         content = reply["content"]["application/json"]
         name = content["schema"]["$ref"].rpartition("/")[2]
         if status < "400":
@@ -81,7 +84,7 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         assert ("FORBIDDEN" in documented) == refused, route.path
         assert ("NOT_FOUND" in documented) == bool(actions), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 9
+    assert seen == len(OPERATIONS) == 10
 
 
 def test_names_for_generated_clients() -> None:
@@ -98,6 +101,7 @@ def test_names_for_generated_clients() -> None:
         "documents_get_one",
         "documents_get_page",
         "search_passages",
+        "answers_ask",
     ]
 
 
@@ -105,6 +109,19 @@ def test_an_upload_is_described_as_a_file() -> None:
     upload = API["paths"]["/v1/workspaces/{workspace_id}/documents"]["post"]
     assert list(upload["requestBody"]["content"]) == ["application/octet-stream"]
     assert {"200", "202"} <= set(upload["responses"])
+
+
+def test_an_answer_is_described_as_events() -> None:
+    reply = API["paths"]["/v1/workspaces/{workspace_id}/answers"]["post"]["responses"]["200"]
+    assert list(reply["content"]) == ["text/event-stream"]
+    assert reply["content"]["text/event-stream"]["schema"]["$ref"].endswith("/AnswerEvent")
+    names = {
+        API["components"]["schemas"][choice["$ref"].rpartition("/")[2]]["properties"]["event"][
+            "const"
+        ]
+        for choice in API["components"]["schemas"]["AnswerEvent"]["anyOf"]
+    }
+    assert names == {"status", "sentence", "done", "error"}
 
 
 def test_nothing_about_this_computer_or_the_framework_leaks_in() -> None:
