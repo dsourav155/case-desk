@@ -19,7 +19,7 @@ export type AcceptRequest = {
  *
  * One event. `event` is its name and `data` is JSON.
  */
-export type AnswerEvent = StatusEvent | SentenceEvent | DoneEvent | ErrorEvent;
+export type AnswerEvent = StatusEvent | StepEvent | SentenceEvent | DoneEvent | ErrorEvent;
 
 /**
  * AnswerList
@@ -82,6 +82,10 @@ export type AnswerView = {
  */
 export type AskRequest = {
     question: Question;
+    /**
+     * `documents` searches once. `assistant` may search again, up to four times.
+     */
+    mode?: Mode;
 };
 
 /**
@@ -659,6 +663,8 @@ export type MemberView = {
     created_at: string;
 };
 
+export type Mode = 'documents' | 'assistant';
+
 /**
  * NewInviteView
  */
@@ -686,6 +692,8 @@ export type NewInviteView = {
      */
     token: string;
 };
+
+export type Outcome = 'done' | 'refused' | 'failed' | 'timed_out';
 
 /**
  * PageView
@@ -856,6 +864,38 @@ export type StatusEvent = {
      */
     event?: 'status';
     data: StageView;
+};
+
+/**
+ * StepEvent
+ */
+export type StepEvent = {
+    /**
+     * Event
+     */
+    event?: 'step';
+    data: StepView;
+};
+
+/**
+ * StepView
+ *
+ * What the assistant did, once it is over. Never what it searched for.
+ */
+export type StepView = {
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Tool
+     */
+    tool: string;
+    outcome: Outcome;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
 };
 
 /**
@@ -1561,7 +1601,7 @@ export type AnswersAskError = AnswersAskErrors[keyof AnswersAskErrors];
 
 export type AnswersAskResponses = {
     /**
-     * Events: `status` while it works, a `sentence` each time one has passed the check, then `done` or `error`. After `error`, sentences already sent are still checked, but the answer is not complete.
+     * Events: `status` while it works, a `step` after each step of the assistant, a `sentence` each time one has passed the check, then `done` or `error`. After `error`, sentences already sent are still checked, but the answer is not complete.
      */
     200: AnswerEvent;
 };

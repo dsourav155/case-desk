@@ -2164,7 +2164,7 @@
         },
         "responses": {
           "200": {
-            "description": "Events: `status` while it works, a `sentence` each time one has passed the check, then `done` or `error`. After `error`, sentences already sent are still checked, but the answer is not complete.",
+            "description": "Events: `status` while it works, a `step` after each step of the assistant, a `sentence` each time one has passed the check, then `done` or `error`. After `error`, sentences already sent are still checked, but the answer is not complete.",
             "content": {
               "text/event-stream": {
                 "itemSchema": {
@@ -4411,6 +4411,9 @@
             "$ref": "#/components/schemas/StatusEvent"
           },
           {
+            "$ref": "#/components/schemas/StepEvent"
+          },
+          {
             "$ref": "#/components/schemas/SentenceEvent"
           },
           {
@@ -4519,6 +4522,11 @@
         "properties": {
           "question": {
             "$ref": "#/components/schemas/Question"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode",
+            "description": "`documents` searches once. `assistant` may search again, up to four times.",
+            "default": "documents"
           }
         },
         "additionalProperties": false,
@@ -5424,6 +5432,13 @@
         ],
         "title": "MemberView"
       },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "documents",
+          "assistant"
+        ]
+      },
       "NewInviteView": {
         "properties": {
           "id": {
@@ -5460,6 +5475,15 @@
           "token"
         ],
         "title": "NewInviteView"
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "done",
+          "refused",
+          "failed",
+          "timed_out"
+        ]
       },
       "PageView": {
         "properties": {
@@ -5727,6 +5751,52 @@
           "data"
         ],
         "title": "StatusEvent"
+      },
+      "StepEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "const": "step",
+            "title": "Event",
+            "default": "step"
+          },
+          "data": {
+            "$ref": "#/components/schemas/StepView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "StepEvent"
+      },
+      "StepView": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "tool",
+          "outcome",
+          "duration_ms"
+        ],
+        "title": "StepView",
+        "description": "What the assistant did, once it is over. Never what it searched for."
       },
       "Workspace": {
         "properties": {

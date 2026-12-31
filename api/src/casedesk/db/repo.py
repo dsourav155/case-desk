@@ -114,6 +114,15 @@ class SavedAnswer(Answer):
 
 
 @dataclass(frozen=True, slots=True)
+class SavedStep:
+    number: int
+    tool: str
+    outcome: str
+    duration_ms: int
+    result_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
 class NewAnswer:
     id: str
     user_id: str
@@ -124,6 +133,8 @@ class NewAnswer:
     document_ids: Sequence[str]  # all that the model was given, cited or not
     cache_key: bytes | None  # None: never reused
     keep: timedelta | None  # None: a sample, kept until it is replaced
+    mode: str = "documents"
+    steps: Sequence[SavedStep] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -496,12 +507,13 @@ class Repo:
                 return False
             await self._connection.execute(
                 "INSERT INTO app.answers (id, workspace_id, user_id, mode, question, status,"
-                " cache_key, is_sample, model, expires_at) VALUES (%s, %s, %s, 'documents', %s, %s,"
+                " cache_key, is_sample, model, expires_at) VALUES (%s, %s, %s, %s, %s, %s,"
                 " %s, %s, %s, coalesce(now() + %s::interval, 'infinity'))",
                 (
                     answer.id,
                     self._workspace_id,
                     answer.user_id,
+                    answer.mode,
                     answer.question,
                     answer.status,
                     answer.cache_key,
@@ -538,6 +550,14 @@ class Repo:
                 await cursor.executemany(
                     "INSERT INTO app.answer_documents (answer_id, document_id) VALUES (%s, %s)",
                     [(answer.id, id) for id in sorted(set(answer.document_ids))],
+                )
+                await cursor.executemany(
+                    "INSERT INTO app.assistant_steps (answer_id, number, tool, outcome,"
+                    " duration_ms, result_bytes) VALUES (%s, %s, %s, %s, %s, %s)",
+                    [
+                        (answer.id, s.number, s.tool, s.outcome, s.duration_ms, s.result_bytes)
+                        for s in answer.steps
+                    ],
                 )
             return True
 

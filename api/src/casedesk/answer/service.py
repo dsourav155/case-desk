@@ -3,6 +3,7 @@
 A full answer is saved, and copied for the next person who asks the same thing.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -10,15 +11,17 @@ import time
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from typing import Literal
 
 import psycopg
 
+from casedesk.answer import assistant
+from casedesk.answer.assistant import Assistant, Found, as_evidence
 from casedesk.core.citations import Citation, Rejected, Sentence, check
-from casedesk.core.evidence import Source, label_sources
 from casedesk.core.ids import new_id
+from casedesk.core.loop import Step
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import (
     Document,
@@ -28,6 +31,7 @@ from casedesk.db.repo import (
     SavedAnswer,
     SavedQuote,
     SavedSentence,
+    SavedStep,
     for_workspace,
 )
 from casedesk.db.search import Pool, search
@@ -41,6 +45,7 @@ SAME_WORDS = 0.6  # of all the words in two sentences
 log = logging.getLogger(__name__)
 
 type Status = Literal["answered", "not_found", "incomplete"]
+type Mode = Literal["documents", "assistant"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +124,8 @@ async def answer(
     question: str,
     *,
     request_id: str,
-) -> AsyncGenerator[Stage | Shown | Finished]:
+    mode: Mode = "documents",
+) -> AsyncGenerator[Stage | Step | Shown | Finished]:
     """Read it inside `aclosing`, so that the model stops when the reader does.
 
     Raises ModelError only if no sentence was shown. Otherwise the answer is incomplete.
@@ -127,6 +133,9 @@ async def answer(
     """
     tally = _Tally()
     answer_id = new_id()
+    end = None  # no limit but the model's own
+    if mode == "assistant":
+        end = asyncio.get_running_loop().time() + assistant.SECONDS
     yield Stage("searching")
     async with pool.connection() as connection:
         # First and by itself, so a question leaves its row however the answer ends.
@@ -137,7 +146,9 @@ async def answer(
         # Read before the search. If a document is added meanwhile, the answer is filed under the
         # old version, where nobody looks any more.
         key = _key(workspace_id, await repo.get_content_version(), question, model.name)
-        reused = await _reuse(connection, repo, key, answer_id, asker, question, model.name)
+        reused = None
+        if mode == "documents":
+            reused = await _reuse(connection, repo, key, answer_id, asker, question, model.name)
     if reused:
         tally.first_ms, tally.sentences = tally.now(), len(reused)
         for sentence in reused:
@@ -146,23 +157,43 @@ async def answer(
         yield Finished("answered", [], degraded=False, answer_id=answer_id, cached=True)
         return
 
-    results = await search(pool, embedder, workspace_id, question, limit=FOUND)
+    degraded = False
+
+    async def look_up(query: str) -> list[Found]:
+        nonlocal degraded
+        results = await search(pool, embedder, workspace_id, query, limit=FOUND)
+        degraded = degraded or results.degraded
+        async with pool.connection() as connection:
+            repo = for_workspace(connection, workspace_id)
+            found = await repo.get_documents([p.document_id for p in results.passages])
+        documents = {document.id: document for document in found}
+        # Not there: deleted since the search.
+        return [
+            (p, documents[p.document_id]) for p in results.passages if p.document_id in documents
+        ]
+
+    steps: list[Step] = []
+    shown_documents: set[str] = set()
+    if mode == "assistant":
+        helper = Assistant(model, question, look_up)
+        async with aclosing(helper.steps()) as taken:
+            async for step in taken:
+                steps.append(step)
+                _log_step(step, workspace_id, request_id)
+                yield step
+        found, shown_documents = helper.found, helper.shown_documents
+    else:
+        found = await look_up(question)
+    documents = {document.id: document for _, document in found}
+    evidence = as_evidence(found)
     async with pool.connection() as connection:
         repo = for_workspace(connection, workspace_id)
-        documents = {
-            document.id: document
-            for document in await repo.get_documents([p.document_id for p in results.passages])
-        }
-        page_starts = await repo.get_page_starts([p.id for p in results.passages])
-    # Not there: deleted since the search.
-    found = [(p, documents[p.document_id]) for p in results.passages if p.document_id in documents]
-    evidence = label_sources(
-        Source(p.id, document.id, document.name, p.page, p.start_offset, p.text)
-        for p, document in found
-    )
+        page_starts = await repo.get_page_starts([s.passage_id for s in evidence.values()])
     tally.searched_ms = tally.now()
 
     status: Status = "not_found"
+    if not found and any(step.outcome in ("failed", "timed_out") for step in steps):
+        status = "incomplete"  # it could not look everywhere, so it can't say that nothing is there
     shown: list[Sentence] = []
     kept: list[SavedSentence] = []
     if evidence:
@@ -170,7 +201,7 @@ async def answer(
         messages = answer_messages(question, evidence)
         try:
             async with aclosing(model.stream(messages, ANSWER_TOKENS)) as pieces:
-                async for line in _lines(pieces):
+                async for line in _lines(_until(end, pieces)):
                     if not line:
                         yield Stage("writing")
                         continue
@@ -200,9 +231,11 @@ async def answer(
         status=status,
         model=model.name,
         sentences=kept,
-        document_ids=[source.document_id for source in evidence.values()],
-        cache_key=key if status == "answered" and not results.degraded else None,
+        document_ids=sorted({s.document_id for s in evidence.values()} | shown_documents),
+        cache_key=key if status == "answered" and not degraded and mode == "documents" else None,
         keep=asker.keep,
+        mode=mode,
+        steps=[SavedStep(**asdict(step)) for step in steps],
     )
     try:
         async with pool.connection() as connection:
@@ -215,7 +248,7 @@ async def answer(
     yield Finished(
         status,
         closest,
-        results.degraded,
+        degraded,
         answer_id if saved else None,
         cached=False,
         rejected=dict(tally.rejected),
@@ -271,6 +304,34 @@ def _show(ordinal: int, sentence: SavedSentence, documents: dict[str, Document])
         for q in sentence.quotes
     ]
     return Shown(ordinal, sentence.text, tuple(quotes))
+
+
+def _log_step(step: Step, workspace_id: str, request_id: str) -> None:
+    fields = {
+        "request_id": request_id,
+        "workspace_id": workspace_id,
+        "step": step.number,
+        "tool": step.tool,
+        "result": step.outcome,
+        "duration_ms": step.duration_ms,
+        "result_bytes": step.result_bytes,
+    }
+    log.info("assistant_step", extra=fields)
+
+
+async def _until(
+    end: float | None, pieces: AsyncIterator[str | Usage]
+) -> AsyncIterator[str | Usage]:
+    """Raises ModelError at this time."""
+    while True:
+        try:
+            async with asyncio.timeout_at(end):
+                piece = await anext(pieces, None)
+        except TimeoutError:
+            raise ModelError from None
+        if piece is None:
+            return
+        yield piece
 
 
 async def _lines(pieces: AsyncIterator[str | Usage]) -> AsyncIterator[str]:

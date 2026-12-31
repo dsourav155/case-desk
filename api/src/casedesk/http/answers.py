@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel
 from casedesk.answer.service import (
     Asker,
     Finished,
+    Mode,
     Quote,
     Shown,
     Stage,
@@ -25,6 +26,7 @@ from casedesk.answer.service import (
 from casedesk.core.envelope import Envelope, ErrorBody, success
 from casedesk.core.errors import AppError
 from casedesk.core.ids import is_id
+from casedesk.core.loop import Outcome, Step
 from casedesk.db.repo import for_workspace
 from casedesk.http.access import Access, Allow
 from casedesk.http.auth import CurrentUser
@@ -48,10 +50,25 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: Question
+    mode: Mode = Field(
+        "documents",
+        description="`documents` searches once. `assistant` may search again, up to four times.",
+    )
 
 
 class StageView(BaseModel):
     stage: Literal["searching", "reading", "writing"]
+
+
+class StepView(BaseModel):
+    """What the assistant did, once it is over. Never what it searched for."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    tool: str
+    outcome: Outcome
+    duration_ms: int
 
 
 class CitationView(BaseModel):
@@ -84,6 +101,11 @@ class DoneView(BaseModel):
 class StatusEvent(BaseModel):
     event: Literal["status"] = "status"
     data: StageView
+
+
+class StepEvent(BaseModel):
+    event: Literal["step"] = "step"
+    data: StepView
 
 
 class SentenceEvent(BaseModel):
@@ -119,14 +141,14 @@ class AnswerList(BaseModel):
     next_cursor: str | None
 
 
-class AnswerEvent(RootModel[StatusEvent | SentenceEvent | DoneEvent | ErrorEvent]):
+class AnswerEvent(RootModel[StatusEvent | StepEvent | SentenceEvent | DoneEvent | ErrorEvent]):
     """One event. `event` is its name and `data` is JSON."""
 
 
 EVENTS: dict[int | str, dict[str, Any]] = {
     200: {
         "model": AnswerEvent,
-        "description": "Events: `status` while it works, a `sentence` each time one has passed"
+        "description": "Events: `status` while it works, a `step` after each step of the assistant, a `sentence` each time one has passed"
         " the check, then `done` or `error`. After `error`, sentences already sent are still"
         " checked, but the answer is not complete.",
     }
@@ -158,10 +180,14 @@ def _sentence(shown: Shown) -> SentenceView:
     return SentenceView(ordinal=shown.ordinal, text=shown.text, citations=citations)
 
 
-def _event(what: Stage | Shown | Finished) -> StatusEvent | SentenceEvent | DoneEvent:
+def _event(
+    what: Stage | Step | Shown | Finished,
+) -> StatusEvent | StepEvent | SentenceEvent | DoneEvent:
     match what:
         case Stage():
             return StatusEvent(data=StageView(stage=what.name))
+        case Step():
+            return StepEvent(data=StepView.model_validate(what))
         case Shown():
             return SentenceEvent(data=_sentence(what))
         case Finished():
@@ -176,7 +202,9 @@ def _event(what: Stage | Shown | Finished) -> StatusEvent | SentenceEvent | Done
             return DoneEvent(data=done)
 
 
-def _send(event: StatusEvent | SentenceEvent | DoneEvent | ErrorEvent) -> ServerSentEvent:
+def _send(
+    event: StatusEvent | StepEvent | SentenceEvent | DoneEvent | ErrorEvent,
+) -> ServerSentEvent:
     return ServerSentEvent(event=event.event, data=event.data)
 
 
@@ -209,6 +237,7 @@ async def ask(
         asker,
         body.question,
         request_id=request_id,
+        mode=body.mode,
     )
     try:
         async with aclosing(events):

@@ -134,7 +134,7 @@ def test_an_answer_is_described_as_events() -> None:
         ]
         for choice in API["components"]["schemas"]["AnswerEvent"]["anyOf"]
     }
-    assert names == {"status", "sentence", "done", "error"}
+    assert names == {"status", "step", "sentence", "done", "error"}
 
 
 def test_nothing_about_this_computer_or_the_framework_leaks_in() -> None:
