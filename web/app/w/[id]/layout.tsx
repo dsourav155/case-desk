@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 
 export const metadata: Metadata = {
-	title: { default: "Search", template: "%s · case-desk" },
+	title: { default: "Ask", template: "%s · case-desk" },
 };
 
 export default async function Layout({

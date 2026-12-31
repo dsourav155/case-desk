@@ -12,6 +12,12 @@ export function Shell({
 }) {
 	return (
 		<>
+			<a
+				href="#content"
+				className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-20 focus:bg-ink focus:px-5 focus:py-3 focus:text-page"
+			>
+				Skip to the content
+			</a>
 			<div className="rule flex min-h-0 flex-1 flex-col">
 				<header className="rule-b flex shrink-0 flex-wrap items-stretch">
 					<Link
@@ -26,7 +32,11 @@ export function Shell({
 						</Link>
 					)}
 				</header>
-				<main className="relative flex min-h-0 flex-1 flex-col">
+				<main
+					id="content"
+					tabIndex={-1}
+					className="relative flex min-h-0 flex-1 flex-col outline-none"
+				>
 					{children}
 				</main>
 			</div>

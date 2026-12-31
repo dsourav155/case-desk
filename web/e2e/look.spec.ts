@@ -164,3 +164,43 @@ test("the folder looks around, until someone stops it", async ({ page }) => {
 	await page.getByRole("button", { name: "Play the animation" }).click();
 	await expect(eyes).toBeVisible();
 });
+
+test("nothing jumps on a phone while a page is loading", async ({
+	page,
+	place,
+}) => {
+	await signInAsOwner(page, place);
+	await page.setViewportSize({ width: 375, height: 700 });
+	// Slow enough that what stands there before the answer is really drawn.
+	await page.route(`${place.api}/**`, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.continue();
+	});
+	for (const path of ["", "/documents", "/settings"]) {
+		await page.goto(`/w/${place.private}${path}`);
+		await page.getByRole("heading", { name: "Private case" }).waitFor();
+		await page.waitForLoadState("networkidle");
+		const moved = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					let sum = 0;
+					new PerformanceObserver((list) => {
+						for (const it of list.getEntries())
+							sum += (it as PerformanceEntry & { value: number }).value;
+					}).observe({ type: "layout-shift", buffered: true });
+					setTimeout(() => resolve(sum), 200);
+				}),
+		);
+		// Browsers call up to 0.1 good.
+		expect(moved, path).toBeLessThan(0.1);
+	}
+});
+
+test("the browser's tab has a picture", async ({ page }) => {
+	await page.goto("/");
+	const icon = page.locator('link[rel="icon"]').first();
+	const reply = await page.request.get(
+		(await icon.getAttribute("href")) ?? "/none",
+	);
+	expect(reply.headers()["content-type"]).toContain("image/svg");
+});

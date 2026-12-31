@@ -3,6 +3,7 @@
 import { Button } from "@openuidev/react-ui/Button";
 import { Input } from "@openuidev/react-ui/Input";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Listing } from "@/components/listing";
 import { ProblemNote } from "@/components/problem-note";
 import { Section } from "@/components/section";
@@ -14,6 +15,7 @@ import {
 	invitesCreate,
 	invitesListOpen,
 } from "@/lib/api";
+import { rememberPlace } from "@/lib/focus";
 import { inviteAddress } from "@/lib/links";
 import { type Problem, resultOf } from "@/lib/problem";
 import { useList, whole } from "@/lib/use-list";
@@ -42,13 +44,17 @@ export function Invites({ onChange }: { onChange: () => void }) {
 	}
 
 	async function cancel({ id }: InviteView) {
+		const comeBack = rememberPlace();
 		const result = resultOf(
 			await invitesCancel({ path: { ...path, invite_id: id } }),
 		);
 		setProblem(result.problem);
 		if (result.problem) return;
-		list.setItems((all) => all?.filter((it) => it.id !== id));
-		if (made?.id === id) setMade(undefined);
+		flushSync(() => {
+			list.setItems((all) => all?.filter((it) => it.id !== id));
+			if (made?.id === id) setMade(undefined);
+		});
+		comeBack();
 		onChange();
 	}
 

@@ -5,11 +5,14 @@ import hungry from "@/images/hungry.webp";
 import hungrySmall from "@/images/hungry-small.webp";
 import read from "@/images/read.webp";
 import readSmall from "@/images/read-small.webp";
+import sleep from "@/images/sleep.webp";
+import sleepSmall from "@/images/sleep-small.webp";
 
 const SCENES = {
 	search: [hero, heroSmall, "object-[42%_60%]"],
 	hungry: [hungry, hungrySmall, "object-[50%_55%]"],
 	read: [read, readSmall, "object-[50%_60%]"],
+	sleep: [sleep, sleepSmall, "object-[50%_60%]"],
 } as const;
 
 /** The fuzzy folder. It only decorates, so screen readers skip it. It fills what it is in. */

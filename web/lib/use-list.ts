@@ -13,6 +13,8 @@ export interface List<T> {
 	problem: Problem | undefined;
 	/** Loads the next part, if there is one. */
 	more: (() => void) | undefined;
+	/** Loads the first part again, if that went wrong. */
+	again: (() => void) | undefined;
 }
 
 /** A list from the API that comes in parts. `idOf` tells its items apart. */
@@ -37,6 +39,7 @@ export function useList<T>(
 
 	async function next(after?: string) {
 		setCursor(null); // so that pressing twice loads it once
+		setProblem(undefined);
 		const found = await load(after);
 		setProblem(found.problem);
 		if (found.problem) return setCursor(after ?? null);
@@ -62,6 +65,7 @@ export function useList<T>(
 		setItems,
 		problem,
 		more: cursor ? () => next(cursor) : undefined,
+		again: problem && !cursor ? () => next() : undefined,
 	};
 }
 

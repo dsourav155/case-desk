@@ -54,7 +54,7 @@ export function Upload({
 
 	return (
 		<form onSubmit={submit} className="flex flex-col">
-			<div className="relative h-72 lg:h-88">
+			<div className="relative h-48 sm:h-72 lg:h-88">
 				<Scene name={busy ? "read" : "hungry"} />
 			</div>
 			<div className="rule-t rule-b flex flex-col gap-2 bg-marked p-5">

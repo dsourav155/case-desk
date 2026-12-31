@@ -1,5 +1,5 @@
 import { ApiStatus } from "@/components/api-status";
-import { Scene } from "@/components/scene";
+import { Folder } from "@/components/folder";
 import { Shell, Split } from "@/components/shell";
 import { SignIn } from "@/components/sign-in";
 import { SignOut } from "@/components/sign-out";
@@ -13,7 +13,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 	const visitor = user?.isAnonymous;
 	return (
 		<Shell>
-			<Split picture={<Scene name="search" />}>
+			<Split picture={<Folder />}>
 				{user ? (
 					<>
 						<h1 className="title p-5 pt-7 pb-12">Your workspaces</h1>

@@ -1,23 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { healthLive } from "@/lib/api";
+import { type Awake, useAwake } from "@/lib/awake";
 
-const STATES = {
+const STATES: Record<Awake, { text: string; dot: string }> = {
 	waiting: { text: "Connecting to the API…", dot: "bg-marked" },
+	asleep: {
+		text: "Waking up the server. This can take a minute.",
+		dot: "bg-marked animate-pulse motion-reduce:animate-none",
+	},
 	connected: { text: "API connected", dot: "bg-[#0b9d58]" },
 	unreachable: { text: "The API can't be reached", dot: "bg-[#d3220f]" },
-} as const;
+};
 
-/** Whether the API answers. Asking also wakes it, because free hosting sleeps. */
 export function ApiStatus() {
-	const [state, setState] = useState<keyof typeof STATES>("waiting");
-	useEffect(() => {
-		healthLive().then(({ data }) =>
-			setState(data ? "connected" : "unreachable"),
-		);
-	}, []);
-	const { text, dot } = STATES[state];
+	const { text, dot } = STATES[useAwake()];
 	return (
 		<div
 			role="status"

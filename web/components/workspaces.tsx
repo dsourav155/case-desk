@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ProblemNote } from "@/components/problem-note";
+import { Slow } from "@/components/slow";
 import { type Workspace, workspacesListMine } from "@/lib/api";
 import { workspacePath } from "@/lib/links";
 
@@ -9,21 +11,30 @@ export function Workspaces() {
 	const [found, setFound] = useState<Workspace[] | "loading" | "failed">(
 		"loading",
 	);
-	useEffect(() => {
-		workspacesListMine().then(({ data }) => setFound(data?.data ?? "failed"));
+	const load = useCallback(async () => {
+		setFound("loading");
+		const { data } = await workspacesListMine();
+		setFound(data?.data ?? "failed");
 	}, []);
+	useEffect(() => {
+		load();
+	}, [load]);
 
 	if (found === "loading")
 		return (
 			<p role="status" className="px-5">
 				Loading your workspaces…
+				<Slow />
 			</p>
 		);
 	if (found === "failed")
 		return (
-			<p role="alert" className="px-5">
-				Your workspaces can't be loaded right now.
-			</p>
+			<div className="px-5 pb-5">
+				<ProblemNote
+					problem={{ message: "Your workspaces can't be loaded right now." }}
+					onRetry={load}
+				/>
+			</div>
 		);
 	if (found.length === 0)
 		return <p className="px-5">There are no workspaces for you yet.</p>;

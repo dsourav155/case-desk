@@ -3,6 +3,7 @@
 import { Button } from "@openuidev/react-ui/Button";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ProblemNote } from "@/components/problem-note";
+import { rememberPlace } from "@/lib/focus";
 import type { Problem } from "@/lib/problem";
 
 /** Asks before something that has no way back. It stays open until it worked. */
@@ -23,8 +24,11 @@ export function Confirm({
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [busy, setBusy] = useState(false);
 	const [problem, setProblem] = useState<Problem>();
+	const comeBack = useRef<() => void>(undefined);
 	useEffect(() => {
+		comeBack.current ??= rememberPlace();
 		dialog.current?.showModal();
+		return () => comeBack.current?.();
 	}, []);
 
 	async function confirm() {

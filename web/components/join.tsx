@@ -4,6 +4,7 @@ import { Button } from "@openuidev/react-ui/Button";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProblemNote } from "@/components/problem-note";
+import { Slow } from "@/components/slow";
 import { invitesAccept } from "@/lib/api";
 import { workspacePath } from "@/lib/links";
 import { type Problem, resultOf } from "@/lib/problem";
@@ -83,6 +84,12 @@ export function Join({
 				</>
 			) : (
 				<p>Joining needs an account, but GitHub isn't set up here.</p>
+			)}
+			{busy && (
+				<p role="status">
+					One moment…
+					<Slow />
+				</p>
 			)}
 			{problem && <ProblemNote problem={problem} />}
 		</>

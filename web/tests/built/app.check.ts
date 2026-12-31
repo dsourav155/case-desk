@@ -79,7 +79,7 @@ test("scripts and styles have the headers too", async () => {
 });
 
 test.each([
-	[INSIDE, "Search · case-desk"],
+	[INSIDE, "Ask · case-desk"],
 	[SOURCE, "Source · case-desk"],
 	[`${INSIDE}/documents`, "Documents · case-desk"],
 	[`${INSIDE}/settings`, "Settings · case-desk"],

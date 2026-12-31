@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@openuidev/react-ui/Button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
 import { ProblemNote } from "@/components/problem-note";
 import { isWide, SourcePanel } from "@/components/source-panel";
@@ -19,10 +19,12 @@ export function AnswerCard({
 	workspace,
 	answer,
 	onRetry,
+	onSearch,
 }: {
 	workspace: string;
 	answer: Answer;
 	onRetry: () => void;
+	onSearch: () => void;
 }) {
 	const { question, stage, sentences, done, problem } = answer;
 	const [source, setSource] = useState<{
@@ -46,13 +48,32 @@ export function AnswerCard({
 			setSource((now) => now ?? { index: 0, quiet: true, turn: 0 });
 	}, [answered]);
 
+	// When whatever asked this is gone, such as a ready question, reading starts here.
+	const heading = useRef<HTMLHeadingElement>(null);
+	useEffect(() => {
+		if (document.activeElement === document.body) heading.current?.focus();
+	}, []);
+
+	const chips = useRef<HTMLDivElement>(null);
+	/** A source that opened by itself has no button to go back to, so its own gets the focus. */
+	function close(index: number) {
+		setSource(undefined);
+		const at = document.activeElement;
+		if (at === document.body || at?.closest("dialog"))
+			chips.current?.querySelectorAll("button")[index]?.focus();
+	}
+
 	let count = 0;
 	return (
 		<section className="flex flex-1 flex-col">
-			<h2 className="heading wrap-anywhere max-w-4xl p-5 pt-7 pb-8">
+			<h2
+				ref={heading}
+				tabIndex={-1}
+				className="heading wrap-anywhere max-w-4xl p-5 pt-7 pb-8"
+			>
 				{question}
 			</h2>
-			<div aria-live="polite" className="mt-auto">
+			<div ref={chips} aria-live="polite" className="mt-auto">
 				{sentences.map(({ ordinal, text, citations }) => {
 					const first = count;
 					count += citations.length;
@@ -105,8 +126,13 @@ export function AnswerCard({
 					{done?.cached && " This is a saved answer to the same question."}
 					{done?.degraded && ` ${BY_WORDS_ONLY}`}
 				</p>
-				{problem && <ProblemNote problem={problem} />}
-				{unfinished && (
+				{problem && <ProblemNote problem={problem} onRetry={onRetry} />}
+				{problem?.code === "BUDGET_EXCEEDED" && (
+					<Button variant="secondary" onClick={onSearch}>
+						Search instead
+					</Button>
+				)}
+				{unfinished && !problem && (
 					<Button variant="secondary" onClick={onRetry}>
 						Try again
 					</Button>
@@ -122,7 +148,7 @@ export function AnswerCard({
 					citation={opened}
 					letter={letterOf(source.index)}
 					quiet={source.quiet}
-					onClose={() => setSource(undefined)}
+					onClose={() => close(source.index)}
 				/>
 			)}
 			{/* Keeps the place of the first source, so that nothing moves when it comes. */}
@@ -168,22 +194,29 @@ function Chip({
 	current: boolean;
 	onOpen: () => void;
 }) {
+	// The button lies over the words, because they are in another order than its name.
 	return (
-		<button
-			type="button"
-			aria-label={`Source: ${document_name}, page ${page}`}
-			aria-current={current || undefined}
-			title={document_name}
-			onClick={onOpen}
-			className="-m-2 group flex cursor-pointer flex-col items-end p-2 text-right"
-		>
+		<div className="relative flex flex-col items-end text-right">
 			<span aria-hidden className="font-semibold text-3xl leading-none">
 				{letter}
 			</span>
-			<span className="font-medium text-sm underline group-aria-[current]:no-underline">
+			<span
+				aria-hidden
+				className={`font-medium text-sm ${current ? "" : "underline"}`}
+			>
 				page {page}
 			</span>
-			<span className="max-w-28 truncate text-xs">{document_name}</span>
-		</button>
+			<span aria-hidden className="max-w-28 truncate text-xs">
+				{document_name}
+			</span>
+			<button
+				type="button"
+				aria-label={`Source: ${document_name}, page ${page}`}
+				aria-current={current || undefined}
+				title={document_name}
+				onClick={onOpen}
+				className="absolute -inset-2 cursor-pointer"
+			/>
+		</div>
 	);
 }

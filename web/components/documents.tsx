@@ -96,7 +96,9 @@ export function Documents() {
 				</section>
 			)}
 			<section className="flex min-w-0 flex-col gap-4 p-5 pt-7">
-				<h2 className="title pb-6">Documents</h2>
+				<h2 tabIndex={-1} className="title pb-6">
+					Documents
+				</h2>
 				{/* Always there, so that screen readers notice when the words in it change. */}
 				<p role="status">{news}</p>
 				<Listing list={list} empty="There are no documents yet.">

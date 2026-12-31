@@ -5,13 +5,16 @@ import { usePathname } from "next/navigation";
 import {
 	createContext,
 	type ReactNode,
+	useCallback,
 	useContext,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { ProblemNote } from "@/components/problem-note";
-import { Shell } from "@/components/shell";
+import { Scene } from "@/components/scene";
+import { Shell, Split } from "@/components/shell";
+import { useSlow, WAKING } from "@/components/slow";
 import { type Answer, asked, withEvent } from "@/lib/answer";
 import {
 	ask as askApi,
@@ -25,7 +28,7 @@ import { type Problem, problemOf } from "@/lib/problem";
 
 type Shown =
 	| { kind: "searching" }
-	| { kind: "failed"; problem: Problem }
+	| { kind: "failed"; question: string; problem: Problem }
 	| { kind: "passages"; results: SearchResults }
 	| { kind: "answer"; answer: Answer };
 
@@ -67,13 +70,17 @@ export function WorkspaceFrame({
 	const [shown, setShown] = useState<Shown>();
 	const running = useRef<AbortController>(undefined);
 
-	useEffect(() => {
-		workspacesGetOne({ path: { workspace_id: id } }).then(
-			({ data, error, response }) =>
-				setWorkspace(data?.data ?? { problem: problemOf(error, response) }),
-		);
-		return () => running.current?.abort();
+	const open = useCallback(async () => {
+		setWorkspace(undefined);
+		const { data, error, response } = await workspacesGetOne({
+			path: { workspace_id: id },
+		});
+		setWorkspace(data?.data ?? { problem: problemOf(error, response) });
 	}, [id]);
+	useEffect(() => {
+		open();
+		return () => running.current?.abort();
+	}, [open]);
 
 	/** Stops whatever was running, because only the newest question counts. */
 	function begin(): AbortSignal {
@@ -93,7 +100,7 @@ export function WorkspaceFrame({
 		setShown(
 			data
 				? { kind: "passages", results: data.data }
-				: { kind: "failed", problem: problemOf(error, response) },
+				: { kind: "failed", question, problem: problemOf(error, response) },
 		);
 	}
 
@@ -115,14 +122,13 @@ export function WorkspaceFrame({
 
 	const opened = workspace && !("problem" in workspace) ? workspace : undefined;
 	return (
-		<Shell bar={<Bar workspace={opened} />}>
+		<Shell bar={<Bar workspace={opened} opening={!workspace} />}>
 			{!workspace ? (
-				<p role="status" className="p-5">
-					Opening the workspace…
-				</p>
+				<Opening />
 			) : "problem" in workspace ? (
-				<div className="p-5">
-					<ProblemNote problem={workspace.problem} />
+				<div className="flex flex-col gap-8 p-5 pt-7">
+					<h1 className="title">This workspace didn't open</h1>
+					<ProblemNote problem={workspace.problem} onRetry={open} />
 				</div>
 			) : (
 				<DeskContext
@@ -144,8 +150,32 @@ export function WorkspaceFrame({
 	);
 }
 
+function Opening() {
+	const slow = useSlow();
+	return (
+		<div role="status" className="flex flex-1 flex-col">
+			{slow ? (
+				<Split picture={<Scene name="sleep" />}>
+					<h1 className="title flex-1 p-5 pt-7 pb-12">
+						Opening the workspace…
+					</h1>
+					<p className="p-5 text-lg">{WAKING}</p>
+				</Split>
+			) : (
+				<p className="p-5">Opening the workspace…</p>
+			)}
+		</div>
+	);
+}
+
 /** The workspace's name and its pages. On a small screen the pages get a line of their own. */
-function Bar({ workspace }: { workspace: Workspace | undefined }) {
+function Bar({
+	workspace,
+	opening,
+}: {
+	workspace: Workspace | undefined;
+	opening: boolean;
+}) {
 	const here = usePathname();
 	const pages = workspace
 		? [
@@ -158,6 +188,10 @@ function Bar({ workspace }: { workspace: Workspace | undefined }) {
 		: [];
 	return (
 		<>
+			{/* Keeps the place of the two lines below, so that nothing jumps when they come. */}
+			{opening && (
+				<div className="rule-t order-last h-[calc(6.5rem+1.5px)] w-full md:hidden" />
+			)}
 			{workspace && (
 				<h1 className="cell wrap-anywhere min-w-0 max-w-full max-md:order-last max-md:w-full max-md:rule-t md:mr-auto md:rule-l">
 					{workspace.name}

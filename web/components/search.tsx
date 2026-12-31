@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import type { FormEvent } from "react";
 import { AnswerCard } from "@/components/answer-card";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
 import { ProblemNote } from "@/components/problem-note";
 import { useDesk } from "@/components/workspace-frame";
 import type { SearchResults } from "@/lib/api";
+import { documentsPath } from "@/lib/links";
 import { SAMPLE_QUESTIONS } from "@/lib/sample-questions";
 
 /** One box for both: asking gives an answer, searching gives the passages themselves. */
@@ -29,6 +31,15 @@ export function Search() {
 					<h2 className="title flex-1 p-5 pt-7 pb-12">
 						What do you want to know?
 					</h2>
+				)}
+				{!shown && !workspace.is_sample && (
+					<p className="p-5 text-lg">
+						Answers come only from the{" "}
+						<Link href={documentsPath(workspace.id)} className="underline">
+							files in this workspace
+						</Link>
+						.
+					</p>
 				)}
 				{!shown && workspace.is_sample && (
 					<ul aria-label="Questions to try">
@@ -55,7 +66,10 @@ export function Search() {
 				)}
 				{shown?.kind === "failed" && (
 					<div className="p-5">
-						<ProblemNote problem={shown.problem} />
+						<ProblemNote
+							problem={shown.problem}
+							onRetry={() => search(shown.question)}
+						/>
 					</div>
 				)}
 				{shown?.kind === "passages" && (
@@ -66,6 +80,7 @@ export function Search() {
 						workspace={workspace.id}
 						answer={shown.answer}
 						onRetry={() => ask(shown.answer.question)}
+						onSearch={() => search(shown.answer.question)}
 					/>
 				)}
 			</div>
