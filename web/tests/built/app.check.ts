@@ -1,62 +1,9 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { expect, inject, test } from "vitest";
 
 const root = join(import.meta.dirname, "../..");
-const API = "https://api.example.com";
-// What the app's server will know. None of it may reach a browser.
-const SECRETS = {
-	DATABASE_URL: "postgres://planted-secret-database",
-	BETTER_AUTH_SECRET: "planted-secret-sign-in",
-	GITHUB_CLIENT_SECRET: "planted-secret-github",
-};
-const env = {
-	...process.env,
-	...SECRETS,
-	NODE_ENV: "production" as const,
-	NEXT_PUBLIC_API_URL: API,
-	NEXT_TELEMETRY_DISABLED: "1",
-};
-let app: ChildProcess;
-let address: string;
-
-function freePort(): Promise<number> {
-	return new Promise((resolve) => {
-		const server = createServer().listen(0, "127.0.0.1", () => {
-			const { port } = server.address() as { port: number };
-			server.close(() => resolve(port));
-		});
-	});
-}
-
-beforeAll(async () => {
-	const next = join(root, "node_modules/next/dist/bin/next");
-	execFileSync(process.execPath, [next, "build"], {
-		cwd: root,
-		env,
-		stdio: "pipe",
-	});
-	const port = await freePort();
-	address = `http://127.0.0.1:${port}`;
-	app = spawn(
-		process.execPath,
-		[next, "start", "-H", "127.0.0.1", "-p", `${port}`],
-		{
-			cwd: root,
-			env,
-			stdio: "ignore",
-		},
-	);
-	await vi.waitFor(
-		async () => expect((await fetch(address)).status).toBe(200),
-		20_000,
-	);
-});
-afterAll(() => {
-	app?.kill();
-});
+const { address, api: API } = inject("place");
 
 function browserFiles(): string[] {
 	return readdirSync(join(root, ".next/static"), {

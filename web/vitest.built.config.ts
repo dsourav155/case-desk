@@ -1,6 +1,10 @@
 import { defineConfig } from "vitest/config";
 
-// Builds the real app and starts it, so it is slower than the other tests.
+// Builds and starts the real app with a database and the API (needs make setup and make db-up).
 export default defineConfig({
-	test: { include: ["tests/built/*.check.ts"], hookTimeout: 180_000 },
+	resolve: { alias: { "@": import.meta.dirname } },
+	test: {
+		include: ["tests/built/*.check.ts"],
+		globalSetup: "tests/built/setup.ts",
+	},
 });

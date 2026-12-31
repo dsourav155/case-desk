@@ -2,10 +2,11 @@
 allowBuilds:
   "@openuidev/lang-core": false
 
-# Versions with known weaknesses fixed, where a package still asks for an older one.
+# pnpm waits a while before it accepts a new version. This one is a security fix.
 minimumReleaseAgeExclude:
   - katex@0.19.6
 
+# Versions with known weaknesses fixed, where a package still asks for an older one.
 overrides:
   "@ag-ui/core>zod": "^4.6.6"
   katex: "^0.19.6"

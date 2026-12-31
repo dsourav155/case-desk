@@ -1,0 +1,109 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	test,
+	vi,
+} from "vitest";
+import { SignIn } from "@/components/sign-in";
+import { Workspaces } from "@/components/workspaces";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+const LIST = "http://localhost:8000/v1/workspaces";
+const sample = {
+	id: "w1",
+	name: "Sample case",
+	is_sample: true,
+	role: "viewer",
+};
+const list = (...data: object[]) =>
+	http.get(LIST, () => HttpResponse.json({ ok: true, data, request_id: "r" }));
+
+const server = setupServer();
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+beforeEach(() =>
+	server.use(
+		http.get("*/api/auth/token", () => new HttpResponse(null, { status: 401 })),
+	),
+);
+afterEach(() => {
+	cleanup();
+	server.resetHandlers();
+	refresh.mockClear();
+});
+afterAll(() => server.close());
+
+test("a visitor gets in with one click", async () => {
+	let origin = 0;
+	server.use(
+		http.post("*/api/auth/sign-in/anonymous", () => {
+			origin++;
+			return HttpResponse.json({});
+		}),
+	);
+	render(<SignIn github failed={false} />);
+	fireEvent.click(screen.getByRole("button", { name: "Try the sample case" }));
+	await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+	expect(origin).toBe(1);
+});
+
+test.each([
+	["is refused", () => new HttpResponse(null, { status: 429 })],
+	["can't be reached", () => HttpResponse.error()],
+])("says so when signing in %s, and can be tried again", async (_, reply) => {
+	server.use(http.post("*/api/auth/sign-in/anonymous", reply));
+	render(<SignIn github failed={false} />);
+	const button = screen.getByRole<HTMLButtonElement>("button", {
+		name: "Try the sample case",
+	});
+	fireEvent.click(button);
+	expect(button.disabled).toBe(true);
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"didn't work",
+	);
+	expect(button.disabled).toBe(false);
+	expect(refresh).not.toHaveBeenCalled();
+});
+
+test("a GitHub sign-in that failed is reported", () => {
+	render(<SignIn github failed />);
+	expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+test("without GitHub settings there is no GitHub button", () => {
+	render(<SignIn github={false} failed={false} />);
+	expect(screen.queryByRole("button", { name: /GitHub/ })).toBeNull();
+	expect(
+		screen.getByRole("button", { name: "Try the sample case" }),
+	).toBeTruthy();
+});
+
+test("shows my workspaces", async () => {
+	server.use(list(sample));
+	render(<Workspaces />);
+	expect(await screen.findByText("Sample case")).toBeTruthy();
+});
+
+test("a name is shown as text, whatever it contains", async () => {
+	server.use(list({ ...sample, name: "<img src=x>" }));
+	const { container } = render(<Workspaces />);
+	expect(await screen.findByText("<img src=x>")).toBeTruthy();
+	expect(container.querySelector("img")).toBeNull();
+});
+
+test("says when there are none, and when they can't be loaded", async () => {
+	server.use(list());
+	render(<Workspaces />);
+	expect(await screen.findByText(/no workspaces/i)).toBeTruthy();
+	cleanup();
+	server.use(http.get(LIST, () => HttpResponse.error()));
+	render(<Workspaces />);
+	expect(await screen.findByRole("alert")).toBeTruthy();
+});

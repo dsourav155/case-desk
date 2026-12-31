@@ -30,7 +30,7 @@ migrate: ## Bring the local database up to date
 api: ## Run the API on port 8000 (needs .env, make db-up and make migrate)
 	uv run --project api --frozen --env-file .env casedesk serve
 
-web: ## Run the web app on port 3000 (needs make setup-web)
+web: ## Run the web app on port 3000 (needs web/.env.local, make setup-web and make migrate)
 	$(WEB) dev
 
 openapi: ## Save the API description to api/openapi.json (run it after changing a route)
@@ -54,7 +54,7 @@ check: ## Everything that must pass before a commit (needs make db-up)
 setup-web: ## Install the web app's exact locked dependencies
 	$(WEB) install --frozen-lockfile
 
-check-web: ## Everything that must pass in the web app: lint, types, tests, and a real build
+check-web: ## Everything that must pass in the web app (needs make setup and make db-up)
 	$(WEB) lint
 	$(WEB) typecheck
 	$(WEB) test

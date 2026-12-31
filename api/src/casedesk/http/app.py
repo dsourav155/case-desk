@@ -46,7 +46,7 @@ from casedesk.llm.embed import open_embedder
 
 __all__ = ["SCHEMA", "RequestId", "create_app", "description"]
 
-SCHEMA = "0007"  # the newest migration this code needs
+SCHEMA = "0008"  # the newest migration this code needs
 READY_SECONDS = 1
 MAX_BODY = 64 * 1024
 REQUESTS_A_MINUTE = 60  # for each user

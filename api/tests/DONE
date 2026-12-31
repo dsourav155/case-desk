@@ -52,3 +52,4 @@ tests/integration/test_p6_audit.py
 tests/integration/test_p6_members.py
 tests/integration/test_p6_delete.py
 tests/integration/test_p6_retention.py
+tests/integration/test_p7_sign_in_tables.py

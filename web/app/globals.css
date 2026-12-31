@@ -3,6 +3,7 @@
 @import "tailwindcss";
 @import "@openuidev/react-ui/layered/styles/openui-defaults.css";
 /* One line for each OpenUI component in use. All of them together would be 360 KB. */
+@import "@openuidev/react-ui/layered/styles/button.css";
 @import "@openuidev/react-ui/layered/styles/card.css";
 @import "@openuidev/react-ui/layered/styles/tag.css";
 
