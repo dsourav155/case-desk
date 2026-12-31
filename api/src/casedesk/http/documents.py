@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from casedesk.core.envelope import Envelope, success
 from casedesk.core.errors import AppError, Detail
 from casedesk.core.ids import is_id
+from casedesk.db.audit import add_audit
 from casedesk.db.repo import Document, Repo, for_workspace
 from casedesk.http.access import Access, Allow
 from casedesk.http.cursors import make_cursor, read_cursor
@@ -186,6 +187,29 @@ async def get_one(
     """One document. Its status is processing, ready or failed."""
     async with request.app.state.pool.connection() as connection:
         document = await _find(for_workspace(connection, access.workspace.id), document_id)
+    return success(DocumentView.model_validate(document), request_id)
+
+
+@router.delete(
+    "/{document_id}", summary="Delete a document", responses=errors(*IN_WORKSPACE, "FORBIDDEN")
+)
+async def delete(
+    request: Request,
+    access: Annotated[Access, Depends(Allow("delete"))],
+    request_id: RequestId,
+    document_id: str,
+) -> Envelope[DocumentView]:
+    """With its text, its search data and every saved answer that was given it. No way back."""
+    if not is_id(document_id):
+        raise AppError("NOT_FOUND")
+    workspace_id = access.workspace.id
+    async with request.app.state.pool.connection() as connection, connection.transaction():
+        document = await for_workspace(connection, workspace_id).delete_document(document_id)
+        if document is None:
+            raise AppError("NOT_FOUND")
+        await add_audit(
+            connection, workspace_id, access.user.id, "delete", document_id, "done", request_id
+        )
     return success(DocumentView.model_validate(document), request_id)
 
 

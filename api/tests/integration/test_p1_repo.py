@@ -187,6 +187,10 @@ async def b_removes_all_samples(b: Repo) -> None:
     await b.remove_samples(keep=[])
 
 
+async def b_deletes_a_document_of_a(b: Repo) -> None:
+    assert not await b.delete_document("doc-a")
+
+
 async def b_removes_a_member_of_a(b: Repo) -> None:
     assert not await b.remove_member("user-a")
 
@@ -204,6 +208,7 @@ WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "save_passages": [b_saves_passages_for_a_document_of_a],
     "save_answer": [b_saves_an_answer_from_a_document_of_a],
     "remove_samples": [b_removes_all_samples],
+    "delete_document": [b_deletes_a_document_of_a],
     "remove_member": [b_removes_a_member_of_a],
     "cancel_invite": [b_cancels_an_invite_of_a],
     "add_invite": [b_invites],

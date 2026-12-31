@@ -86,7 +86,7 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         assert ("FORBIDDEN" in documented) == (refused or joins), route.path
         assert ("NOT_FOUND" in documented) == (bool(actions) or joins), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 19
+    assert seen == len(OPERATIONS) == 20
 
 
 def test_names_for_generated_clients() -> None:
@@ -101,6 +101,7 @@ def test_names_for_generated_clients() -> None:
         "documents_upload",
         "documents_list_all",
         "documents_get_one",
+        "documents_delete",
         "documents_get_page",
         "search_passages",
         "answers_ask",

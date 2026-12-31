@@ -50,3 +50,4 @@ tests/integration/test_p5_answers.py
 tests/unit/test_p5_eval.py
 tests/integration/test_p6_audit.py
 tests/integration/test_p6_members.py
+tests/integration/test_p6_delete.py

@@ -248,6 +248,45 @@ class Repo:
             )
             return await cursor.fetchall()
 
+    async def delete_document(self, document_id: str) -> Document | None:
+        """Deletes it with everything made from it. None if there is no such document.
+
+        The only way a document is ever deleted.
+        """
+        async with (
+            self._connection.transaction(),
+            self._connection.cursor(row_factory=class_row(Document)) as cursor,
+        ):
+            # Locked first, as in save_answer and save_passages. Whatever is being saved from it
+            # is either finished, and deleted below, or will find the document gone.
+            await cursor.execute(
+                "SELECT id, name, source_url, sha256, mime, page_count, char_count, status, error_code,"
+                " created_at FROM app.documents WHERE workspace_id = %s AND id = %s FOR UPDATE",
+                (self._workspace_id, document_id),
+            )
+            document = await cursor.fetchone()
+            if document is None:
+                return None
+            # Every answer whose model was given the document, even if it didn't quote it: the
+            # wording may come from there. In a fixed order, because another document that is
+            # being deleted may share them.
+            await self._connection.execute(
+                "DELETE FROM app.answers WHERE id IN (SELECT a.id FROM app.answers a"
+                " JOIN app.answer_documents d ON d.answer_id = a.id"
+                " WHERE a.workspace_id = %s AND d.document_id = %s ORDER BY a.id FOR UPDATE OF a)",
+                (self._workspace_id, document_id),
+            )
+            # Its pages, passages and their words go with it.
+            await self._connection.execute(
+                "DELETE FROM app.documents WHERE workspace_id = %s AND id = %s",
+                (self._workspace_id, document_id),
+            )
+            await self._connection.execute(
+                "UPDATE app.workspaces SET content_version = content_version + 1 WHERE id = %s",
+                (self._workspace_id,),
+            )
+            return document
+
     async def get_page(self, document_id: str, number: int) -> Page | None:
         async with self._connection.cursor(row_factory=class_row(Page)) as cursor:
             await cursor.execute(
