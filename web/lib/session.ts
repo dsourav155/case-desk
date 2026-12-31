@@ -39,6 +39,11 @@ async function post(path: string, body: object): Promise<Response | undefined> {
 	return reply?.ok ? reply : undefined;
 }
 
+/** Whether this page has a token already. Asks nobody. */
+export async function isSignedIn(): Promise<boolean> {
+	return (await held)?.token !== undefined;
+}
+
 /** Whether it worked. */
 export async function signInAsVisitor(): Promise<boolean> {
 	return (await post("/sign-in/anonymous", {})) !== undefined;

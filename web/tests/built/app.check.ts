@@ -83,7 +83,7 @@ test.each([
 	[SOURCE, "Source · case-desk"],
 	[`${INSIDE}/documents`, "Documents · case-desk"],
 	[`${INSIDE}/settings`, "Settings · case-desk"],
-	["/invite", "Join a workspace · case-desk"],
+	["/invite", "Join a case · case-desk"],
 ])("%s has the title %s", async (path, title) => {
 	expect(await (await fetch(address + path)).text()).toContain(
 		`<title>${title}</title>`,

@@ -127,7 +127,7 @@ export function WorkspaceFrame({
 				<Opening />
 			) : "problem" in workspace ? (
 				<div className="flex flex-col gap-8 p-5 pt-7">
-					<h1 className="title">This workspace didn't open</h1>
+					<h1 className="title">This case didn't open</h1>
 					<ProblemNote problem={workspace.problem} onRetry={open} />
 				</div>
 			) : (
@@ -156,13 +156,11 @@ function Opening() {
 		<div role="status" className="flex flex-1 flex-col">
 			{slow ? (
 				<Split picture={<Scene name="sleep" />}>
-					<h1 className="title flex-1 p-5 pt-7 pb-12">
-						Opening the workspace…
-					</h1>
+					<h1 className="title flex-1 p-5 pt-7 pb-12">Opening the case…</h1>
 					<p className="p-5 text-lg">{WAKING}</p>
 				</Split>
 			) : (
-				<p className="p-5">Opening the workspace…</p>
+				<p className="p-5">Opening the case…</p>
 			)}
 		</div>
 	);
@@ -198,11 +196,11 @@ function Bar({
 				</h1>
 			)}
 			<Link href="/" className="cell rule-l md:order-last">
-				All workspaces
+				All cases
 			</Link>
 			{workspace && (
 				<nav
-					aria-label="Workspace"
+					aria-label="Case"
 					className="flex max-md:order-last max-md:w-full max-md:rule-t"
 				>
 					{pages.map(({ href, name }) => (

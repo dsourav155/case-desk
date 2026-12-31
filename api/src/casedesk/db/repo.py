@@ -568,6 +568,14 @@ class Repo:
             {"key": cache_key},
         )
 
+    async def has_sample(self, cache_key: bytes) -> bool:
+        cursor = await self._connection.execute(
+            "SELECT 1 FROM app.current_answers"
+            " WHERE workspace_id = %s AND cache_key = %s AND is_sample LIMIT 1",
+            (self._workspace_id, cache_key),
+        )
+        return await cursor.fetchone() is not None
+
     async def get_answer(self, user_id: str, answer_id: str) -> SavedAnswer | None:
         """Only the person who asked can see an answer, and only until it expires."""
         return await self._find_answer(

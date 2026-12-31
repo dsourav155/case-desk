@@ -15,12 +15,12 @@ export default function PrivacyPage() {
 				</li>
 				<li>The text and the names of uploaded documents, not the files.</li>
 				<li>
-					Your questions and answers. Only you can see them, not even the
-					workspace's owner.
+					Your questions and answers. Only you can see them, not even the case's
+					owner.
 				</li>
 				<li>
-					A log of who did what and when, for the workspace's owners. It shows
-					that you asked something, but not what.
+					A log of who did what and when, for the case's owners. It shows that
+					you asked something, but not what.
 				</li>
 			</Part>
 			<Part title="What goes to Cloudflare">
@@ -49,8 +49,8 @@ export default function PrivacyPage() {
 					saved answer that used it.
 				</li>
 				<li>
-					Saved answers are deleted after a number of days that the workspace's
-					owner chooses, at first 30. A visitor's are deleted after 24 hours.
+					Saved answers are deleted after a number of days that the case's owner
+					chooses, at first 30. A visitor's are deleted after 24 hours.
 				</li>
 				<li>
 					The database keeps a history for repairs. Deleted data can stay in

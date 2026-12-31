@@ -43,7 +43,7 @@ export function People({
 			title="People"
 			note="This list shows user ids, because names never leave the sign-in part of the app. Everyone can see their own id on the start page."
 		>
-			<Listing list={list} empty="Nobody is in this workspace.">
+			<Listing list={list} empty="Nobody is in this case.">
 				{(member) => {
 					const mine = member.user_id === me;
 					return (
@@ -72,9 +72,7 @@ export function People({
 			</Listing>
 			{removing && (
 				<Confirm
-					title={
-						leaving ? "Leave this workspace?" : `Remove ${removing.user_id}?`
-					}
+					title={leaving ? "Leave this case?" : `Remove ${removing.user_id}?`}
 					action={leaving ? "Leave" : "Remove"}
 					onConfirm={() => remove(removing)}
 					onClose={() => setRemoving(undefined)}

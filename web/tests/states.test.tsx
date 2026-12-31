@@ -139,7 +139,7 @@ test("a workspace that takes long to open says why", async () => {
 		ok({ id: "w1", name: "Private case", role: "viewer" }),
 	);
 	const { container } = render(<WorkspaceFrame id="w1">inside</WorkspaceFrame>);
-	expect(screen.getByRole("status").textContent).toBe("Opening the workspace…");
+	expect(screen.getByRole("status").textContent).toBe("Opening the case…");
 	await pass(3500);
 	expect(screen.getByRole("status").textContent).toMatch(/can take a minute/);
 	expect(picture(container)).toContain("sleep");

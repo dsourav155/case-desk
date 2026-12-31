@@ -137,6 +137,7 @@ async def answer(
     end = None  # no limit but the model's own
     if mode == "assistant":
         end = asyncio.get_running_loop().time() + assistant.SECONDS
+    status: Status
     yield Stage("searching")
     async with pool.connection() as connection:
         # First and by itself, so a question leaves its row however the answer ends.
@@ -150,12 +151,13 @@ async def answer(
         reused = None
         if mode == "documents":
             reused = await _reuse(connection, repo, key, answer_id, asker, question, model.name)
-    if reused:
-        tally.first_ms, tally.sentences = tally.now(), len(reused)
+    if reused is not None:
+        status = "answered" if reused else "not_found"
+        tally.first_ms, tally.sentences = tally.now() if reused else None, len(reused)
         for sentence in reused:
             yield sentence
-        tally.write("answered", workspace_id, request_id, cached=True)
-        yield Finished("answered", [], degraded=False, answer_id=answer_id, cached=True)
+        tally.write(status, workspace_id, request_id, cached=True)
+        yield Finished(status, [], degraded=False, answer_id=answer_id, cached=True)
         return
 
     degraded = False
@@ -192,7 +194,7 @@ async def answer(
         page_starts = await repo.get_page_starts([passage.id for passage, _ in found])
     tally.searched_ms = tally.now()
 
-    status: Status = "not_found"
+    status = "not_found"
     if not found and any(step.outcome in ("failed", "timed_out") for step in steps):
         status = "incomplete"  # it could not look everywhere, so it can't say that nothing is there
     shown: list[Sentence] = []
@@ -233,7 +235,9 @@ async def answer(
         model=model.name,
         sentences=kept,
         document_ids=sorted({s.document_id for s in evidence.values()} | shown_documents),
-        cache_key=key if status == "answered" and not degraded and mode == "documents" else None,
+        cache_key=key
+        if _reusable(status, asker) and not degraded and mode == "documents"
+        else None,
         keep=asker.keep,
         mode=mode,
         steps=[SavedStep(**asdict(step)) for step in steps],
@@ -254,6 +258,20 @@ async def answer(
         cached=False,
         rejected=dict(tally.rejected),
     )
+
+
+async def is_ready(
+    connection: psycopg.AsyncConnection, workspace_id: str, question: str, model: str
+) -> bool:
+    """Whether it is one of the suggested questions. Their answers are saved, so they are free."""
+    repo = for_workspace(connection, workspace_id)
+    key = _key(workspace_id, await repo.get_content_version(), question, model)
+    return await repo.has_sample(key)
+
+
+def _reusable(status: str, asker: Asker) -> bool:
+    """The next try may find something, so "not found" is only reused if it was made a sample."""
+    return status == "answered" or (status == "not_found" and asker.keep is None)
 
 
 def _key(workspace_id: str, content_version: int, question: str, model: str) -> bytes:
@@ -285,7 +303,7 @@ async def _reuse(
             model=model,
             sentences=earlier.sentences,
             document_ids=earlier.document_ids,
-            cache_key=key,
+            cache_key=key if _reusable(earlier.status, asker) else None,
             keep=asker.keep,
         )
         if not await repo.save_answer(copy):

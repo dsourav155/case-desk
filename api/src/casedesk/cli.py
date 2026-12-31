@@ -181,15 +181,22 @@ def read_questions(file: Path) -> list[str]:
 
 
 async def seed_samples(
-    pool: Pool, embedder: Embedder, model: ChatModel, file: Path, workspace_id: str
+    pool: Pool,
+    embedder: Embedder,
+    model: ChatModel,
+    file: Path,
+    no_answer: Path | None,
+    workspace_id: str,
 ) -> bool:
-    """Answers the suggested questions ahead of time. False if one has no full answer."""
-    questions = read_questions(file)
+    """Answers the suggested questions ahead of time. False if one didn't end as it should."""
+    questions = [(question, "answered") for question in read_questions(file)]
+    if no_answer:
+        questions += [(question, "not_found") for question in read_questions(no_answer)]
     async with pool.connection() as connection:
         if not await workspace_exists(connection, workspace_id):
             raise Problem(f"there is no workspace {workspace_id}")
     good = []
-    for question in questions:
+    for question, wanted in questions:
         print(f"\n{question}")
         sample = Asker("cli", keep=None)
         parts = answer(pool, embedder, model, workspace_id, sample, question, request_id=new_id())
@@ -206,12 +213,14 @@ async def seed_samples(
         except ModelError as error:
             print(f"{question}: {type(error).__name__}", file=sys.stderr)
             continue
-        if end.status != "answered" or end.degraded or end.answer_id is None:
+        if end.status != wanted or end.degraded or end.answer_id is None:
             problem = "not saved" if end.answer_id is None else end.status
             why = "searched without meaning" if end.degraded else problem
             print(f"{question}: {why}", file=sys.stderr)
             continue
         good.append(end.answer_id)
+        if wanted == "not_found":
+            print("  no answer, as it should be")
         print("  (reused)" if end.cached else f"  (written by {model.name})")
     async with pool.connection() as connection:
         await for_workspace(connection, workspace_id).remove_samples(keep=good)
@@ -225,7 +234,9 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
         if args.command == "seed-samples":
             async with open_embedder(settings) as embedder, open_chat(settings) as model:
-                return await seed_samples(pool, embedder, model, args.file, args.workspace)
+                return await seed_samples(
+                    pool, embedder, model, args.file, args.no_answer, args.workspace
+                )
         if args.command == "answers":
             if settings.llm_provider == "fake" or settings.embed_provider == "fake":
                 raise Problem("a fake model is set, so the numbers would mean nothing")
@@ -317,6 +328,7 @@ def main() -> None:
     seed = commands.add_parser("seed-samples", help="answer the suggested questions in advance")
     seed.add_argument("--workspace", required=True, metavar="ID")
     seed.add_argument("--file", type=Path, default=Path("samples/questions.json"))
+    seed.add_argument("--no-answer", type=Path, help="questions the documents don't answer")
     label = commands.add_parser("label", help="write questions and mark where their answers are")
     label.add_argument("--workspace", required=True, metavar="ID")
     label.add_argument("--set", required=True, choices=list(WANTED))

@@ -74,6 +74,29 @@ export async function api(page: Page, place: Place, method: string, path = "") {
 	);
 }
 
+/**
+ * The API reads only a few files at once, and asks others to try again. The tests run side by
+ * side, so they do what it asks.
+ */
+async function whenFree<T extends { status(): number }>(
+	send: () => Promise<T>,
+): Promise<T> {
+	for (let tries = 0; ; tries++) {
+		const reply = await send();
+		if (reply.status() !== 503 || tries === 20) return reply;
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+}
+
+/** The same for uploads from the page itself. */
+export async function uploadWhenFree(page: Page, place: Place) {
+	const documents = `${place.api}/v1/workspaces/${place.private}/documents`;
+	await page.route(documents, async (route) => {
+		if (route.request().method() !== "POST") return route.continue();
+		await route.fulfill({ response: await whenFree(() => route.fetch()) });
+	});
+}
+
 /** Uploads a text document and waits until it can be searched. */
 export async function upload(
 	page: Page,
@@ -84,14 +107,16 @@ export async function upload(
 	const { token } = await (await page.request.get("/api/auth/token")).json();
 	const documents = `${place.api}/v1/workspaces/${place.private}/documents`;
 	const headers = { authorization: `Bearer ${token}` };
-	const sent = await page.request.post(documents, {
-		headers: {
-			...headers,
-			"content-type": "application/octet-stream",
-			"x-file-name": encodeURIComponent(name),
-		},
-		data: Buffer.from(text),
-	});
+	const sent = await whenFree(() =>
+		page.request.post(documents, {
+			headers: {
+				...headers,
+				"content-type": "application/octet-stream",
+				"x-file-name": encodeURIComponent(name),
+			},
+			data: Buffer.from(text),
+		}),
+	);
 	expect(sent.ok()).toBe(true);
 	const { id } = (await sent.json()).data;
 	await expect

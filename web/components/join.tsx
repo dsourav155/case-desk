@@ -61,8 +61,8 @@ export function Join({
 	return (
 		<>
 			<p>
-				Someone invited you to a workspace. You will be able to read its
-				documents, search them and ask questions.
+				Someone invited you to a case. You will be able to read its documents,
+				search them and ask questions.
 			</p>
 			{signedIn ? (
 				<div>

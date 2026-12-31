@@ -21,6 +21,7 @@ from casedesk.answer.service import (
     Stage,
     Status,
     answer,
+    is_ready,
     show_saved,
 )
 from casedesk.core.envelope import Envelope, ErrorBody, success
@@ -29,7 +30,6 @@ from casedesk.core.ids import is_id
 from casedesk.core.loop import Outcome, Step
 from casedesk.db.repo import for_workspace
 from casedesk.http.access import Access, Allow
-from casedesk.http.auth import CurrentUser
 from casedesk.http.cursors import make_cursor, read_cursor
 from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
@@ -155,7 +155,16 @@ EVENTS: dict[int | str, dict[str, Any]] = {
 }
 
 
-async def _may_ask_now(request: Request, user: CurrentUser) -> None:
+type Asking = Annotated[Access, Depends(Allow("ask"))]
+
+
+async def _may_ask_now(request: Request, access: Asking, body: AskRequest) -> None:
+    """The limits protect the model, so questions that don't reach it aren't counted."""
+    state, user = request.app.state, access.user
+    if body.mode == "documents":
+        async with state.pool.connection() as connection:
+            if await is_ready(connection, access.workspace.id, body.question, state.chat.name):
+                return
     wait = request.app.state.asks.take(user.id)
     if not wait and user.is_visitor:
         wait = request.app.state.visitor_asks.take(user.id)
@@ -216,7 +225,7 @@ def _send(
 )
 async def ask(
     request: Request,
-    access: Annotated[Access, Depends(Allow("ask"))],
+    access: Asking,
     _: Annotated[None, Depends(_may_ask_now)],
     request_id: RequestId,
     body: AskRequest,

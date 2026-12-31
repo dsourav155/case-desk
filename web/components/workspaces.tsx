@@ -23,7 +23,7 @@ export function Workspaces() {
 	if (found === "loading")
 		return (
 			<p role="status" className="px-5">
-				Loading your workspaces…
+				Loading your cases…
 				<Slow />
 			</p>
 		);
@@ -31,13 +31,13 @@ export function Workspaces() {
 		return (
 			<div className="px-5 pb-5">
 				<ProblemNote
-					problem={{ message: "Your workspaces can't be loaded right now." }}
+					problem={{ message: "Your cases can't be loaded right now." }}
 					onRetry={load}
 				/>
 			</div>
 		);
 	if (found.length === 0)
-		return <p className="px-5">There are no workspaces for you yet.</p>;
+		return <p className="px-5">There are no cases for you yet.</p>;
 	return (
 		<ul className="rule-b">
 			{found.map(({ id, name, is_sample, role }) => (

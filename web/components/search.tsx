@@ -9,7 +9,7 @@ import { ProblemNote } from "@/components/problem-note";
 import { useDesk } from "@/components/workspace-frame";
 import type { SearchResults } from "@/lib/api";
 import { documentsPath } from "@/lib/links";
-import { SAMPLE_QUESTIONS } from "@/lib/sample-questions";
+import { NO_ANSWER, SAMPLE_QUESTIONS } from "@/lib/sample-questions";
 
 /** One box for both: asking gives an answer, searching gives the passages themselves. */
 export function Search() {
@@ -46,33 +46,29 @@ export function Search() {
 		>
 			<div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
 				{!shown && (
-					<h2 className="title flex-1 p-5 pt-7 pb-12">
-						What do you want to know?
+					<h2 className="title max-w-5xl flex-1 text-balance p-5 pt-7 pb-8">
+						{workspace.is_sample
+							? "Ask about three plane and helicopter crash reports."
+							: "What do you want to know?"}
 					</h2>
 				)}
 				{!shown && !workspace.is_sample && (
 					<p className="p-5 text-lg">
 						Answers come only from the{" "}
 						<Link href={documentsPath(workspace.id)} className="underline">
-							files in this workspace
+							files in this case
 						</Link>
 						.
 					</p>
 				)}
 				{!shown && workspace.is_sample && (
-					<ul aria-label="Questions to try">
-						{SAMPLE_QUESTIONS.map((sample) => (
-							<li key={sample} className="rule-t">
-								<button
-									type="button"
-									className="cell w-full cursor-pointer py-3 text-left text-lg leading-snug"
-									onClick={() => askThis(sample)}
-								>
-									{sample}
-								</button>
-							</li>
-						))}
-					</ul>
+					<>
+						<p className="p-5 text-lg">
+							595 pages, so you don't have to read them. Pick a question, or
+							type your own.
+						</p>
+						<ReadyQuestions onAsk={askThis} />
+					</>
 				)}
 				{shown?.kind === "searching" && (
 					<p role="status" className="p-5">
@@ -103,12 +99,17 @@ export function Search() {
 						onSearch={() => search(shown.answer.question)}
 					/>
 				)}
+				{shown?.kind === "answer" &&
+					(shown.answer.done || shown.answer.problem) &&
+					workspace.is_sample && (
+						<ReadyQuestions onAsk={askThis} except={shown.answer.question} />
+					)}
 			</div>
 			<form
 				onSubmit={submit}
 				className="rule-t sticky bottom-0 flex shrink-0 flex-wrap items-stretch bg-page"
 			>
-				<div className="min-w-0 basis-full sm:flex-1 sm:basis-0 has-focus-visible:shadow-[inset_0_0_0_3px_#2440e0]">
+				<div className="min-w-0 flex-1 has-focus-visible:shadow-[inset_0_0_0_3px_#2440e0]">
 					<div className="flex flex-wrap gap-x-3 px-5 pt-2.5 text-sm">
 						<label htmlFor="question" className="text-muted">
 							Ask or search the documents
@@ -135,19 +136,54 @@ export function Search() {
 				</div>
 				<button
 					type="submit"
-					className="cell flex-1 cursor-pointer justify-center bg-ink text-page sm:flex-none sm:px-8"
+					className="cell cursor-pointer justify-center bg-ink px-8 text-page"
 				>
 					Ask
 				</button>
-				<button
-					type="button"
-					onClick={() => go(search)}
-					className="cell flex-1 cursor-pointer justify-center max-sm:rule-t sm:flex-none sm:px-6"
-				>
-					Find pages
-				</button>
+				<p className="rule-t w-full px-5 py-2 text-sm">
+					Ask gives you a short answer with proof. Rather read it yourself?{" "}
+					<button
+						type="button"
+						onClick={() => go(search)}
+						className="cursor-pointer py-1 font-semibold underline"
+					>
+						Find pages
+					</button>
+				</p>
 			</form>
 		</div>
+	);
+}
+
+/** Questions with an answer that is ready, and one that has none. */
+function ReadyQuestions({
+	onAsk,
+	except,
+}: {
+	onAsk: (question: string) => void;
+	except?: string;
+}) {
+	return (
+		<ul aria-label="Questions to try">
+			{[...SAMPLE_QUESTIONS, NO_ANSWER]
+				.filter((question) => question !== except)
+				.map((question) => (
+					<li key={question} className="rule-t">
+						<button
+							type="button"
+							className="cell w-full cursor-pointer flex-wrap justify-between gap-x-5 py-3 text-left text-lg leading-snug"
+							onClick={() => onAsk(question)}
+						>
+							{question}
+							{question === NO_ANSWER && (
+								<span className="font-normal text-sm">
+									Not in the reports. See what it says.
+								</span>
+							)}
+						</button>
+					</li>
+				))}
+		</ul>
 	);
 }
 

@@ -16,7 +16,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 			<Split picture={<Folder />}>
 				{user ? (
 					<>
-						<h1 className="title p-5 pt-7 pb-12">Your workspaces</h1>
+						<h1 className="title p-5 pt-7 pb-12">Your cases</h1>
 						<Workspaces />
 						<div className="rule-t mt-auto flex flex-col items-start gap-3 p-5">
 							<p className="wrap-anywhere">

@@ -269,6 +269,32 @@ def test_seed_samples_keeps_only_full_answers(
     assert db.execute("SELECT 1 FROM app.answers").fetchall() == []
 
 
+def test_seed_samples_saves_that_there_is_no_answer(
+    run: Run, db: psycopg.Connection, talking: str, tmp_path: Path
+) -> None:
+    file = questions(tmp_path, "Was the runway wet?")
+    odd = tmp_path / "no-answer.json"
+    seed = ("seed-samples", "--workspace", talking, "--file", file, "--no-answer", odd)
+
+    # It has an answer after all, so it is on the wrong list and isn't kept.
+    odd.write_text('["Was the captain tired?"]')
+    wrong = run(*seed)
+    assert wrong.returncode == 1
+    assert "Was the captain tired?: answered" in wrong.stderr
+    assert [question for _, question in samples(db)] == ["Was the runway wet?"]
+
+    db.execute("DELETE FROM app.passages")
+    db.execute("UPDATE app.workspaces SET content_version = content_version + 1")
+    file.write_text('["Why?"]')
+    odd.write_text('["Which food?"]')
+    for word in ("no answer, as it should be", "reused"):
+        done = run(*seed)
+        assert "Why?: not_found" in done.stderr
+        assert "Which food?:" not in done.stderr
+        assert word in done.stdout
+        assert [question for _, question in samples(db)] == ["Which food?"]
+
+
 @pytest.mark.parametrize("content", ["{", "[]", '[""]', "[1]"])
 def test_seed_samples_explains_a_bad_list(
     run: Run, workspace: str, tmp_path: Path, content: str
@@ -286,3 +312,4 @@ def test_seed_samples_explains_a_bad_list(
 
 def test_the_suggested_questions_are_valid() -> None:
     assert 3 <= len(read_questions(SAMPLES / "questions.json")) <= 6
+    assert len(read_questions(SAMPLES / "no-answer.json")) == 1

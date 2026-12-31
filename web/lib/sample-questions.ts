@@ -1,8 +1,9 @@
 /** The questions in samples/questions.json. Their answers are ready, so asking them is free. */
 export const SAMPLE_QUESTIONS = [
-	"How many people died in the Colgan Air crash?",
-	"How did the captain respond to the stick shaker on Colgan Air flight 3407?",
-	"What was the probable cause of the Asiana 214 accident?",
-	"How fast was Asiana flight 214 going when it hit the seawall?",
-	"What was the probable cause of the Survival Flight helicopter accident?",
+	"What caused the Colgan Air crash?",
+	"Did seat belts save lives in the Asiana crash?",
+	"Why did the helicopter crash?",
 ];
+
+/** The one in samples/no-answer.json. It is there to show that nothing is made up. */
+export const NO_ANSWER = "What was the pilot's favorite food?";

@@ -187,7 +187,6 @@ test("the focus stays near when what had it goes away", async ({
 test("a ready question moves the focus to its answer", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("button", { name: "Try the sample case" }).click();
-	await page.getByRole("link", { name: "Sample case" }).click();
 	await page.getByRole("button", { name: /Colgan Air crash/ }).press("Enter");
 	await expect(
 		page.getByRole("heading", { name: /Colgan Air crash/ }),

@@ -20,7 +20,7 @@ import {
 } from "vitest";
 import { Search } from "@/components/search";
 import { WorkspaceFrame } from "@/components/workspace-frame";
-import { SAMPLE_QUESTIONS } from "@/lib/sample-questions";
+import { NO_ANSWER, SAMPLE_QUESTIONS } from "@/lib/sample-questions";
 
 const W = "http://localhost:8000/v1/workspaces/w1";
 const DOC = "01JZ0000000000000000000001";
@@ -223,7 +223,7 @@ test("a dropped connection keeps the sentences, and nothing is asked again by it
 	reply(body, sample("answered"));
 	await open();
 	ask();
-	for (let count = 0; count < 4; count++) send();
+	for (let count = 0; count < 5; count++) send();
 	await screen.findByText("The oil pressure fell to 9.");
 	cut();
 	expect((await screen.findByRole("alert")).textContent).toMatch(
@@ -292,6 +292,68 @@ test("the sample offers its ready questions, other workspaces don't", async () =
 	isSample = false;
 	await open();
 	expect(screen.queryByRole("button", { name: first })).toBeNull();
+});
+
+test("the first screen says what is in the sample, and what each button gives", async () => {
+	await open();
+	expect(
+		screen.getByRole("heading", {
+			name: "Ask about three plane and helicopter crash reports.",
+		}),
+	).toBeTruthy();
+	expect(screen.getByText(/595 pages/)).toBeTruthy();
+	expect(screen.getByText(/short answer with proof/i)).toBeTruthy();
+	expect(screen.getByText(/read it yourself/i)).toBeTruthy();
+	cleanup();
+	isSample = false;
+	await open();
+	expect(screen.queryByText(/595 pages/)).toBeNull();
+	expect(screen.getByText(/short answer with proof/i)).toBeTruthy();
+});
+
+test("one ready question has no answer, and nothing is made up", async () => {
+	expect([NO_ANSWER]).toEqual(
+		JSON.parse(readFileSync(join(root, "samples/no-answer.json"), "utf8")),
+	);
+	reply(
+		sample("cached")
+			.replace(/event: sentence\n.*\n\n/g, "")
+			.replace('"status":"answered"', '"status":"not_found"'),
+	);
+	await open();
+	const odd = screen.getByRole("button", { name: /favorite food/ });
+	expect(odd.textContent).toMatch(/not in the reports/i);
+	fireEvent.click(odd);
+	expect(await screen.findByText(/no answer in the documents/i)).toBeTruthy();
+	expect(asked).toEqual([NO_ANSWER]);
+	expect(screen.queryByText(/come closest/)).toBeNull();
+	expect(screen.queryByText(/word for word/)).toBeNull();
+});
+
+test("after an answer, the other ready questions are offered", async () => {
+	const { body, send } = byHand();
+	reply(body, sample("cached"));
+	await open();
+	const [first = "", second = ""] = SAMPLE_QUESTIONS;
+	const button = (name: string) => screen.queryByRole("button", { name });
+	fireEvent.click(button(first) as HTMLElement);
+	send();
+	await screen.findByText(/searching/i);
+	expect(button(second)).toBeNull(); // not while the answer is still coming
+	for (let count = 0; count < 5; count++) send();
+	await waitFor(() => expect(button(second)).toBeTruthy());
+	expect(button(first)).toBeNull();
+	fireEvent.click(button(second) as HTMLElement);
+	await screen.findByText(/saved answer/i);
+	expect(asked).toEqual([first, second]);
+	expect(button(first)).toBeTruthy();
+	cleanup();
+	isSample = false;
+	reply(sample("cached"));
+	await open();
+	ask();
+	await screen.findByText(/saved answer/i);
+	expect(button(first)).toBeNull();
 });
 
 test("HTML in an answer is shown as text", async () => {

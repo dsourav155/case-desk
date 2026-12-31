@@ -72,10 +72,17 @@ test("a dropped connection can be tried again", async ({
 test("a visitor asks a ready question about the sample", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("button", { name: "Try the sample case" }).click();
-	await page.getByRole("link", { name: "Sample case" }).click();
 	await page.getByRole("button", { name: /Colgan Air crash/ }).click();
 	// This sample has no documents.
 	await expect(page.getByText(/no answer in the documents/)).toBeVisible();
+
+	// Back at the start, there is still a way in.
+	await page.goBack();
+	await page
+		.getByRole("button", { name: "Try the sample case" })
+		.or(page.getByRole("link", { name: "Sample case" }))
+		.click();
+	await expect(page.getByRole("heading", { name: /^Ask about/ })).toBeVisible();
 });
 
 test("a connection that drops halfway keeps what was checked", async ({

@@ -135,6 +135,12 @@ async def reusable(repo: Repo) -> object:
     return await repo.find_reusable(KEY)
 
 
+async def sample(repo: Repo) -> object:
+    """Also saves a sample in a first."""
+    await repo.save_answer(answer("a", "doc-a", keep=None))
+    return await repo.has_sample(KEY)
+
+
 async def version(repo: Repo) -> object:
     """Also makes a's document ready first, which makes its version 1."""
     await repo.save_passages("doc-a", 0, [NewPassage("p", 0, 1, 0, 3, "One")])
@@ -157,6 +163,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_answer": lambda repo: repo.get_answer("user-a", "answer-a"),
     "list_answers": lambda repo: repo.list_answers("user-a"),
     "find_reusable": reusable,
+    "has_sample": sample,
     "list_members": lambda repo: repo.list_members(),
     "list_invites": lambda repo: repo.list_invites(),
     "list_audit": lambda repo: repo.list_audit(limit=50),

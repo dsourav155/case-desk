@@ -25,6 +25,7 @@ next-env.d.ts
 samples/*
 !samples/manifest.json
 !samples/questions.json
+!samples/no-answer.json
 
 # questions waiting to be checked by a person
 eval/drafts.jsonl

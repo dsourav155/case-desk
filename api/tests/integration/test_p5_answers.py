@@ -17,7 +17,7 @@ import pytest
 import uvicorn
 from starlette.testclient import TestClient
 
-from casedesk.answer.service import Asker, Finished, Shown, answer
+from casedesk.answer.service import Asker, Finished, Shown, _key, answer
 from casedesk.config import load_settings
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
@@ -314,6 +314,37 @@ def test_twenty_questions_a_day_for_a_visitor(client: TestClient, place: str) ->
         assert [reply.status_code for reply in replies] == expected
         if anonymous:
             assert int(replies[-1].headers["retry-after"]) > 86_000
+
+
+def test_ready_questions_are_not_counted(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    """They cost nothing, and a visitor may click through them quickly."""
+    model = script(client, Reply(OIL))
+    client.headers["authorization"] = f"Bearer {SIGNER.token('eve', visitor=True)}"
+    ask(client, place)
+    db.execute("UPDATE app.answers SET is_sample = true, expires_at = 'infinity'")
+    for _ in range(25):  # more than a visitor may ask in a minute, or in a day
+        assert done(ask(client, place, " was the runway  WET "))["cached"]
+    assert len(model.sent) == 1
+
+    # Everything else still is: other questions, and the assistant, which never uses saved answers.
+    app: Any = client.app
+    app.state.chat = FakeModel([Reply(NOTHING_FOUND)] * 9)
+    codes = [ask(client, place, "Something else?").status_code for _ in range(6)]
+    assert codes == [200] * 5 + [429]
+    path = f"/v1/workspaces/{place}/answers"
+    asked = {"question": "Was the runway wet?", "mode": "assistant"}
+    assert client.post(path, json=asked).status_code == 429
+    assert done(ask(client, place))["cached"]
+
+
+def test_an_answer_someone_got_before_is_counted(
+    client: TestClient, place: str, report: str
+) -> None:
+    script(client, Reply(OIL))
+    codes = [ask(client, place).status_code for _ in range(7)]
+    assert codes == [200] * 6 + [429]
 
 
 def test_a_document_cannot_put_words_into_another(
@@ -642,6 +673,29 @@ def test_only_full_answers_are_reused(
         assert not done(ask(client, place))["cached"]
     status = "answered" if name == "degraded" else name
     assert rows(db, "status, cache_key") == [(status, None)] * 2
+
+
+def test_a_sample_without_an_answer_is_reused(
+    client: TestClient, db: psycopg.Connection, place: str, report: str
+) -> None:
+    model = script(client, Reply(NOTHING_FOUND))
+    ask(client, place)
+    # What the seed command saves: kept for ever, and found by its key.
+    [(version,)] = db.execute(
+        "SELECT content_version FROM app.workspaces WHERE id = %s", (place,)
+    ).fetchall()
+    key = _key(place, version, "Was the runway wet?", model.name)
+    db.execute("UPDATE app.answers SET is_sample = true, cache_key = %s", (key,))
+    reply = ask(client, place)
+    end = done(reply)
+    assert (end["status"], end["cached"], end["closest"]) == ("not_found", True, [])
+    assert said(reply) == []
+    assert len(model.sent) == 1
+    # The visitor's copy is no source for others.
+    assert sorted(rows(db, "status, cache_key IS NULL")) == [
+        ("not_found", False),
+        ("not_found", True),
+    ]
 
 
 def test_answers_expire(client: TestClient, db: psycopg.Connection, place: str) -> None:

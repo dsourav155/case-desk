@@ -1,10 +1,18 @@
-import { api, expect, signIn, signInAsOwner, test } from "./place";
+import {
+	api,
+	expect,
+	signIn,
+	signInAsOwner,
+	test,
+	uploadWhenFree,
+} from "./place";
 
 test("an owner uploads a file, asks about it, and deletes it", async ({
 	page,
 	place,
 }) => {
 	await signInAsOwner(page, place);
+	await uploadWhenFree(page, place);
 	await page.goto(`/w/${place.private}`);
 	await page.getByRole("link", { name: "Documents" }).click();
 	const quote = "rudder cable was worn";

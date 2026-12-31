@@ -114,15 +114,23 @@ export function AnswerCard({
 				})}
 			</div>
 			{running && <Waiting />}
-			<div className="rule-t flex flex-col items-start gap-3 px-5 py-3.5">
+			<div
+				className={`rule-t flex flex-col items-start gap-3 px-5 py-3.5 ${done?.status === "not_found" ? "bg-marked" : ""}`}
+			>
 				{/* Always there, so that screen readers notice when the words in it change. */}
-				<p role="status" className="text-sm">
+				<p
+					role="status"
+					className={
+						done?.status === "not_found" ? "text-lg leading-snug" : "text-sm"
+					}
+				>
 					{unfinished
 						? sentences.length > 0 &&
 							"The sentences above were checked, but the answer isn't complete."
 						: done
 							? ENDINGS[done.status]
 							: STAGES[stage]}
+					{done?.closest.length ? " These passages come closest." : ""}
 					{done?.cached && " This is a saved answer to the same question."}
 					{done?.degraded && ` ${BY_WORDS_ONLY}`}
 				</p>
@@ -181,9 +189,9 @@ function Waiting() {
 
 const ENDINGS = {
 	answered:
-		"Every quote was found word for word in the documents. Open it to check that the sentence says the same.",
+		"Every quote was found word for word in the documents. Press a letter to see it on its page, and check that the sentence says the same.",
 	not_found:
-		"There is no answer in the documents, as far as I can tell. These passages come closest.",
+		"There is no answer in the documents, as far as I can tell. So I won't make one up.",
 	incomplete: "",
 };
 

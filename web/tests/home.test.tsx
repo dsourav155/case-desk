@@ -12,9 +12,11 @@ import {
 } from "vitest";
 import { SignIn } from "@/components/sign-in";
 import { Workspaces } from "@/components/workspaces";
+import { getToken, signOut } from "@/lib/session";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
 const LIST = "http://localhost:8000/v1/workspaces";
 const sample = {
@@ -31,12 +33,14 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() =>
 	server.use(
 		http.get("*/api/auth/token", () => new HttpResponse(null, { status: 401 })),
+		list(),
 	),
 );
 afterEach(() => {
 	cleanup();
 	server.resetHandlers();
 	refresh.mockClear();
+	push.mockClear();
 });
 afterAll(() => server.close());
 
@@ -52,6 +56,41 @@ test("a visitor gets in with one click", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "Try the sample case" }));
 	await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
 	expect(origin).toBe(1);
+});
+
+test("the click leads straight into the sample case", async () => {
+	const mine = { ...sample, id: "w2", is_sample: false };
+	server.use(
+		http.post("*/api/auth/sign-in/anonymous", () => HttpResponse.json({})),
+		list(mine, sample),
+	);
+	render(<SignIn github failed={false} />);
+	fireEvent.click(screen.getByRole("button", { name: "Try the sample case" }));
+	expect(await screen.findByText("Opening the sample case…")).toBeTruthy();
+	await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/w/w1"));
+});
+
+test("someone who is signed in already, and came back, gets in too", async () => {
+	let again = 0;
+	const body = btoa(JSON.stringify({ iat: 0, exp: 300 }));
+	server.use(
+		http.post("*/api/auth/sign-in/anonymous", () => {
+			again++;
+			return new HttpResponse(null, { status: 400 });
+		}),
+		http.post("*/api/auth/sign-out", () => HttpResponse.json({})),
+		http.get("*/api/auth/token", () =>
+			HttpResponse.json({ token: `a.${body}.c` }),
+		),
+		list(sample),
+	);
+	await getToken();
+	render(<SignIn github failed={false} />);
+	fireEvent.click(screen.getByRole("button", { name: "Try the sample case" }));
+	await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/w/w1"));
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(again).toBe(0); // it would be refused
+	await signOut();
 });
 
 test.each([
@@ -102,7 +141,7 @@ test("a name is shown as text, whatever it contains", async () => {
 test("says when there are none, and when they can't be loaded", async () => {
 	server.use(list());
 	render(<Workspaces />);
-	expect(await screen.findByText(/no workspaces/i)).toBeTruthy();
+	expect(await screen.findByText(/no cases/i)).toBeTruthy();
 	cleanup();
 	server.use(http.get(LIST, () => HttpResponse.error()));
 	render(<Workspaces />);
