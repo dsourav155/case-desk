@@ -17,6 +17,23 @@ export function problemOf(error: unknown, response?: Response): Problem {
 	return { code: known.code, message };
 }
 
+export interface Reply<T> {
+	data?: { data: T };
+	error?: unknown;
+	response?: Response;
+}
+
+/** What the API gave, or what went wrong. */
+export function resultOf<T>({
+	data,
+	error,
+	response,
+}: Reply<T>):
+	| { value: T; problem?: undefined }
+	| { value?: undefined; problem: Problem } {
+	return data ? { value: data.data } : { problem: problemOf(error, response) };
+}
+
 function inWords(seconds: number): string {
 	const [size, unit] =
 		seconds < 100

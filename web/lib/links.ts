@@ -3,6 +3,16 @@ import type { Route } from "next";
 export const workspacePath = (workspace: string) =>
 	`/w/${encodeURIComponent(workspace)}` as Route;
 
+export const documentsPath = (workspace: string) =>
+	`${workspacePath(workspace)}/documents` as Route;
+
+export const settingsPath = (workspace: string) =>
+	`${workspacePath(workspace)}/settings` as Route;
+
+/** What follows the # is never sent to a server, so the secret can't end up in a log. */
+export const inviteAddress = (token: string) =>
+	`${location.origin}/invite#${token}`;
+
 /** A page of a document in the app, with the quote to highlight, if any. */
 export function sourcePath(
 	workspace: string,

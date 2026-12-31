@@ -24,8 +24,8 @@ export const test = base.extend<{ place: Place; complaints: string[] }>({
 	],
 });
 
-/** Signs someone in as if they had come back from GitHub, and makes them an owner. */
-export async function signInAsOwner(page: Page, place: Place) {
+/** Signs someone in as if they had come back from GitHub. Their user id. */
+export async function signIn(page: Page, place: Place): Promise<string> {
 	const id = randomUUID();
 	const token = randomUUID();
 	const web = new pg.Client(place.database);
@@ -41,13 +41,6 @@ export async function signInAsOwner(page: Page, place: Place) {
 		[randomUUID(), token, id],
 	);
 	await web.end();
-	const api = new pg.Client(place.apiDatabase);
-	await api.connect();
-	await api.query(
-		"INSERT INTO app.memberships (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
-		[place.private, id],
-	);
-	await api.end();
 	const secret = place.secrets.BETTER_AUTH_SECRET ?? "";
 	const signature = createHmac("sha256", secret).update(token).digest("base64");
 	await page.context().addCookies([
@@ -57,6 +50,28 @@ export async function signInAsOwner(page: Page, place: Place) {
 			url: place.address,
 		},
 	]);
+	return id;
+}
+
+export async function signInAsOwner(page: Page, place: Place): Promise<string> {
+	const id = await signIn(page, place);
+	const api = new pg.Client(place.apiDatabase);
+	await api.connect();
+	await api.query(
+		"INSERT INTO app.memberships (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
+		[place.private, id],
+	);
+	await api.end();
+	return id;
+}
+
+/** Asks the API directly, as whoever is signed in. */
+export async function api(page: Page, place: Place, method: string, path = "") {
+	const { token } = await (await page.request.get("/api/auth/token")).json();
+	return page.request.fetch(
+		`${place.api}/v1/workspaces/${place.private}${path}`,
+		{ method, headers: { authorization: `Bearer ${token}` } },
+	);
 }
 
 /** Uploads a text document and waits until it can be searched. */

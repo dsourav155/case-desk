@@ -31,6 +31,10 @@ test.each([
 	["/", 200],
 	[INSIDE, 200],
 	[SOURCE, 200],
+	[`${INSIDE}/documents`, 200],
+	[`${INSIDE}/settings`, 200],
+	["/invite", 200],
+	["/privacy", 200],
 	["/no-such-page", 404],
 ])("%s has the security headers", async (path, status) => {
 	const reply = await fetch(address + path);
@@ -44,21 +48,27 @@ test.each([
 	expect(reply.headers.get("x-powered-by")).toBeNull();
 });
 
-test.each(["/", INSIDE, SOURCE, "/no-such-page"])(
-	"%s has nothing the browser would block",
-	async (path) => {
-		const reply = await fetch(address + path);
-		const html = await reply.text();
-		const nonce = reply.headers
-			.get("content-security-policy")
-			?.match(/'nonce-([^']+)'/)?.[1];
-		const tags = html.match(/<(script|style)\b[^>]*>/g) ?? [];
-		expect(tags.length).toBeGreaterThan(0);
-		for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
-		expect(html).not.toMatch(/<[^>]+\sstyle="/);
-		expect(html).not.toMatch(/<[^>]+\son\w+="/);
-	},
-);
+test.each([
+	"/",
+	INSIDE,
+	SOURCE,
+	`${INSIDE}/documents`,
+	`${INSIDE}/settings`,
+	"/invite",
+	"/privacy",
+	"/no-such-page",
+])("%s has nothing the browser would block", async (path) => {
+	const reply = await fetch(address + path);
+	const html = await reply.text();
+	const nonce = reply.headers
+		.get("content-security-policy")
+		?.match(/'nonce-([^']+)'/)?.[1];
+	const tags = html.match(/<(script|style)\b[^>]*>/g) ?? [];
+	expect(tags.length).toBeGreaterThan(0);
+	for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
+	expect(html).not.toMatch(/<[^>]+\sstyle="/);
+	expect(html).not.toMatch(/<[^>]+\son\w+="/);
+});
 
 test("scripts and styles have the headers too", async () => {
 	const html = await (await fetch(address)).text();
@@ -71,6 +81,9 @@ test("scripts and styles have the headers too", async () => {
 test.each([
 	[INSIDE, "Search · case-desk"],
 	[SOURCE, "Source · case-desk"],
+	[`${INSIDE}/documents`, "Documents · case-desk"],
+	[`${INSIDE}/settings`, "Settings · case-desk"],
+	["/invite", "Join a workspace · case-desk"],
 ])("%s has the title %s", async (path, title) => {
 	expect(await (await fetch(address + path)).text()).toContain(
 		`<title>${title}</title>`,

@@ -44,11 +44,13 @@ export async function signInAsVisitor(): Promise<boolean> {
 	return (await post("/sign-in/anonymous", {})) !== undefined;
 }
 
-/** GitHub's page to go to, or undefined if it didn't work. */
-export async function startGitHubSignIn(): Promise<string | undefined> {
+/** GitHub's page to go to, or undefined if it didn't work. It sends people back to `back`. */
+export async function startGitHubSignIn(
+	back = "/",
+): Promise<string | undefined> {
 	const reply = await post("/sign-in/social", {
 		provider: "github",
-		callbackURL: "/",
+		callbackURL: back,
 	});
 	return reply && (await reply.json()).url;
 }

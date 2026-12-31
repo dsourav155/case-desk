@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
 	createContext,
 	type ReactNode,
@@ -18,6 +19,7 @@ import {
 	type Workspace,
 	workspacesGetOne,
 } from "@/lib/api";
+import { documentsPath, settingsPath, workspacePath } from "@/lib/links";
 import { type Problem, problemOf } from "@/lib/problem";
 
 type Shown =
@@ -28,11 +30,14 @@ type Shown =
 
 interface Desk {
 	workspace: Workspace;
+	setWorkspace: (workspace: Workspace) => void;
 	question: string;
 	setQuestion: (question: string) => void;
 	shown: Shown | undefined;
 	search: (question: string) => Promise<void>;
 	ask: (question: string) => Promise<void>;
+	/** Clears the last answer, which may quote something that was just deleted. */
+	forget: () => void;
 }
 
 const DeskContext = createContext<Desk | undefined>(undefined);
@@ -102,6 +107,11 @@ export function WorkspaceFrame({
 		}
 	}
 
+	function forget() {
+		running.current?.abort();
+		setShown(undefined);
+	}
+
 	return (
 		<div className="flex flex-col gap-6">
 			<Link href="/" className="text-muted text-sm underline">
@@ -113,12 +123,46 @@ export function WorkspaceFrame({
 				<ProblemNote problem={workspace.problem} />
 			) : (
 				<DeskContext
-					value={{ workspace, question, setQuestion, shown, search, ask }}
+					value={{
+						workspace,
+						setWorkspace,
+						question,
+						setQuestion,
+						shown,
+						search,
+						ask,
+						forget,
+					}}
 				>
 					<h1 className="font-semibold text-3xl">{workspace.name}</h1>
+					<Pages workspace={workspace} />
 					{children}
 				</DeskContext>
 			)}
 		</div>
+	);
+}
+
+function Pages({ workspace: { id, role } }: { workspace: Workspace }) {
+	const here = usePathname();
+	const pages = [
+		{ href: workspacePath(id), name: "Ask" },
+		{ href: documentsPath(id), name: "Documents" },
+	];
+	if (role === "owner")
+		pages.push({ href: settingsPath(id), name: "Settings" });
+	return (
+		<nav aria-label="Workspace" className="flex gap-6">
+			{pages.map(({ href, name }) => (
+				<Link
+					key={name}
+					href={href}
+					aria-current={here === href ? "page" : undefined}
+					className="underline aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+				>
+					{name}
+				</Link>
+			))}
+		</nav>
 	);
 }

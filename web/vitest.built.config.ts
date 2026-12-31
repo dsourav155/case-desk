@@ -6,5 +6,7 @@ export default defineConfig({
 	test: {
 		include: ["tests/built/*.check.ts"],
 		globalSetup: "tests/built/setup.ts",
+		// They share one database, and some of them empty the table of users.
+		fileParallelism: false,
 	},
 });
