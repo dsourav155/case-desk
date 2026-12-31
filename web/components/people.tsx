@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Confirm } from "@/components/confirm";
 import { Listing } from "@/components/listing";
+import { Section } from "@/components/section";
 import { When } from "@/components/when";
 import { useDesk } from "@/components/workspace-frame";
 import { type MemberView, membersListAll, membersRemove } from "@/lib/api";
@@ -38,19 +39,17 @@ export function People({
 	}
 
 	return (
-		<section className="flex flex-col gap-3">
-			<h2 className="font-semibold text-xl">People</h2>
-			<p className="text-muted text-sm">
-				This list shows user ids, because names never leave the sign-in part of
-				the app. Everyone can see their own id on the start page.
-			</p>
+		<Section
+			title="People"
+			note="This list shows user ids, because names never leave the sign-in part of the app. Everyone can see their own id on the start page."
+		>
 			<Listing list={list} empty="Nobody is in this workspace.">
 				{(member) => {
 					const mine = member.user_id === me;
 					return (
 						<li
 							key={idOf(member)}
-							className="flex items-start justify-between gap-4 py-3"
+							className="flex items-start justify-between gap-4 py-4"
 						>
 							<div>
 								<p className="wrap-anywhere">{mine ? "You" : member.user_id}</p>
@@ -90,6 +89,6 @@ export function People({
 					)}
 				</Confirm>
 			)}
-		</section>
+		</Section>
 	);
 }

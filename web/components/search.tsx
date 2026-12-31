@@ -1,7 +1,5 @@
 "use client";
 
-import { Button } from "@openuidev/react-ui/Button";
-import { Input } from "@openuidev/react-ui/Input";
 import type { FormEvent } from "react";
 import { AnswerCard } from "@/components/answer-card";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
@@ -21,58 +19,91 @@ export function Search() {
 	}
 
 	return (
-		<>
-			<form onSubmit={submit} className="flex flex-col gap-2">
-				<label htmlFor="question">Ask or search the documents</label>
-				<Input
-					id="question"
-					type="search"
-					maxLength={1000}
-					value={question}
-					onChange={(event) => setQuestion(event.target.value)}
-				/>
-				<div className="flex gap-3">
-					<Button type="submit">Ask</Button>
-					<Button
-						type="button"
-						variant="secondary"
-						onClick={() => typed && search(typed)}
+		// Leaves the right half free while a source is there.
+		<div
+			data-fit
+			className="flex min-h-0 flex-1 flex-col lg:has-[[data-beside]]:mr-[50%]"
+		>
+			<div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+				{!shown && (
+					<h2 className="title flex-1 p-5 pt-7 pb-12">
+						What do you want to know?
+					</h2>
+				)}
+				{!shown && workspace.is_sample && (
+					<ul aria-label="Questions to try">
+						{SAMPLE_QUESTIONS.map((sample) => (
+							<li key={sample} className="rule-t">
+								<button
+									type="button"
+									className="cell w-full cursor-pointer py-3 text-left text-lg leading-snug"
+									onClick={() => {
+										setQuestion(sample);
+										ask(sample);
+									}}
+								>
+									{sample}
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
+				{shown?.kind === "searching" && (
+					<p role="status" className="p-5">
+						Searching…
+					</p>
+				)}
+				{shown?.kind === "failed" && (
+					<div className="p-5">
+						<ProblemNote problem={shown.problem} />
+					</div>
+				)}
+				{shown?.kind === "passages" && (
+					<Results workspace={workspace.id} {...shown.results} />
+				)}
+				{shown?.kind === "answer" && (
+					<AnswerCard
+						workspace={workspace.id}
+						answer={shown.answer}
+						onRetry={() => ask(shown.answer.question)}
+					/>
+				)}
+			</div>
+			<form
+				onSubmit={submit}
+				className="rule-t sticky bottom-0 flex shrink-0 items-stretch bg-page"
+			>
+				<div className="min-w-0 flex-1 has-focus-visible:shadow-[inset_0_0_0_3px_#2440e0]">
+					<label
+						htmlFor="question"
+						className="block px-5 pt-2.5 text-muted text-sm"
 					>
-						Search
-					</Button>
+						Ask or search the documents
+					</label>
+					<input
+						id="question"
+						type="search"
+						maxLength={1000}
+						value={question}
+						onChange={(event) => setQuestion(event.target.value)}
+						className="w-full px-5 pb-2.5 text-lg outline-none"
+					/>
 				</div>
+				<button
+					type="submit"
+					className="cell cursor-pointer bg-ink text-page sm:px-8"
+				>
+					Ask
+				</button>
+				<button
+					type="button"
+					onClick={() => typed && search(typed)}
+					className="cell cursor-pointer sm:px-6"
+				>
+					Search
+				</button>
 			</form>
-			{!shown && workspace.is_sample && (
-				<section className="flex flex-col items-start gap-2">
-					<h2 className="text-muted text-sm">Or try one of these</h2>
-					{SAMPLE_QUESTIONS.map((sample) => (
-						<button
-							key={sample}
-							type="button"
-							className="cursor-pointer text-left underline"
-							onClick={() => {
-								setQuestion(sample);
-								ask(sample);
-							}}
-						>
-							{sample}
-						</button>
-					))}
-				</section>
-			)}
-			{shown?.kind === "searching" && <p role="status">Searching…</p>}
-			{shown?.kind === "failed" && <ProblemNote problem={shown.problem} />}
-			{shown?.kind === "passages" && (
-				<Results workspace={workspace.id} {...shown.results} />
-			)}
-			{shown?.kind === "answer" && (
-				<AnswerCard
-					workspace={workspace.id}
-					answer={shown.answer}
-					onRetry={() => ask(shown.answer.question)}
-				/>
-			)}
-		</>
+		</div>
 	);
 }
 
@@ -84,7 +115,7 @@ function Results({
 	const count = passages.length;
 	return (
 		<>
-			<p role="status" className="text-muted text-sm">
+			<p role="status" className="p-5">
 				{count === 0
 					? "Nothing found. Try other words."
 					: `${count} ${count === 1 ? "passage" : "passages"}, best first.`}

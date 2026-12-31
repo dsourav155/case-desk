@@ -5,6 +5,7 @@ import { Input } from "@openuidev/react-ui/Input";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { ProblemNote } from "@/components/problem-note";
+import { Scene } from "@/components/scene";
 import { type DocumentView, documentsUpload } from "@/lib/api";
 import { type Problem, resultOf } from "@/lib/problem";
 
@@ -52,51 +53,60 @@ export function Upload({
 	}
 
 	return (
-		<form onSubmit={submit} className="flex flex-col gap-3">
-			<label htmlFor="file">File</label>
-			<input
-				id="file"
-				type="file"
-				accept=".pdf,.txt,.md,application/pdf,text/plain"
-				required
-				aria-describedby="file-limits"
-				onChange={(event) => setFile(event.target.files?.[0])}
-				className="max-w-full cursor-pointer rounded-lg border border-line p-2 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:px-3 file:py-1"
-			/>
-			<p id="file-limits" className="text-muted text-sm">
-				A PDF or plain text, up to {MAX_MB} MB and 500 pages. Scans without text
-				can't be read.
-			</p>
-			<label htmlFor="address">Web address of the original (optional)</label>
-			<Input
-				id="address"
-				aria-describedby="address-use"
-				type="url"
-				pattern="https://.*"
-				title="An address that starts with https://"
-				placeholder="https://"
-				maxLength={2000}
-				value={address}
-				onChange={(event) => setAddress(event.target.value)}
-			/>
-			<p id="address-use" className="text-muted text-sm">
-				For a file that is also online. Quotes then link to the original. This
-				doesn't fetch the file, so choose it above as well.
-			</p>
-			<p className="text-muted text-sm">
-				We keep the text, not the file. The text and the file's name go to
-				Cloudflare's AI, so only upload what you may share with it.{" "}
-				<Link href="/privacy" className="underline">
-					What happens to your data
-				</Link>
-			</p>
-			<div>
-				<Button type="submit" disabled={busy}>
-					Upload
-				</Button>
+		<form onSubmit={submit} className="flex flex-col">
+			<div className="relative h-72 lg:h-88">
+				<Scene name={busy ? "read" : "hungry"} />
 			</div>
-			{busy && <p role="status">Uploading, and reading the text…</p>}
-			{problem && <ProblemNote problem={problem} />}
+			<div className="rule-t rule-b flex flex-col gap-2 bg-marked p-5">
+				<h2 className="heading pb-2">Feed me a file</h2>
+				<label htmlFor="file">File</label>
+				{/* The browser also takes a file that is dropped here. */}
+				<input
+					id="file"
+					type="file"
+					accept=".pdf,.txt,.md,application/pdf,text/plain"
+					required
+					aria-describedby="file-limits"
+					onChange={(event) => setFile(event.target.files?.[0])}
+					className="rule max-w-full cursor-pointer border-dashed! px-3 py-5 file:mr-3 file:cursor-pointer file:bg-ink file:px-4 file:py-2 file:font-medium file:text-page"
+				/>
+				<p id="file-limits" className="text-sm">
+					A PDF or plain text, up to {MAX_MB} MB and 500 pages. Scans without
+					text can't be read.
+				</p>
+			</div>
+			<div className="flex flex-col gap-3 p-5">
+				<label htmlFor="address">Web address of the original (optional)</label>
+				<Input
+					id="address"
+					aria-describedby="address-use"
+					type="url"
+					pattern="https://.*"
+					title="An address that starts with https://"
+					placeholder="https://"
+					maxLength={2000}
+					value={address}
+					onChange={(event) => setAddress(event.target.value)}
+				/>
+				<p id="address-use" className="text-muted text-sm">
+					For a file that is also online. Quotes then link to the original. This
+					doesn't fetch the file, so choose it above as well.
+				</p>
+				<p className="text-sm">
+					We keep the text, not the file. The text and the file's name go to
+					Cloudflare's AI, so only upload what you may share with it.{" "}
+					<Link href="/privacy" className="underline">
+						What happens to your data
+					</Link>
+				</p>
+				<div>
+					<Button type="submit" size="large" disabled={busy}>
+						Upload
+					</Button>
+				</div>
+				{busy && <p role="status">Uploading, and reading the text…</p>}
+				{problem && <ProblemNote problem={problem} />}
+			</div>
 		</form>
 	);
 }

@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { Shell } from "@/components/shell";
 
 export const metadata: Metadata = { title: "What happens to your data" };
 
 export default function PrivacyPage() {
 	return (
-		<div className="flex flex-col gap-6">
-			<Link href="/" className="text-muted text-sm underline">
-				Start page
-			</Link>
-			<h1 className="font-semibold text-3xl">What happens to your data</h1>
+		<Shell>
+			<h1 className="title p-5 pt-7 pb-12">What happens to your data</h1>
 			<Part title="What we store">
 				<li>
 					If you sign in with GitHub: your name, email address and picture.
@@ -62,15 +59,17 @@ export default function PrivacyPage() {
 				<li>The log of who did what isn't deleted.</li>
 				<li>There is no button yet to delete your account.</li>
 			</Part>
-		</div>
+		</Shell>
 	);
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<section className="flex flex-col gap-2">
-			<h2 className="font-semibold text-xl">{title}</h2>
-			<ul className="flex list-disc flex-col gap-2 pl-5">{children}</ul>
+		<section className="rule-t grid gap-x-10 gap-y-4 p-5 py-7 lg:grid-cols-[1fr_2fr]">
+			<h2 className="heading">{title}</h2>
+			<ul className="flex max-w-prose list-disc flex-col gap-2 pl-5 text-lg">
+				{children}
+			</ul>
 		</section>
 	);
 }

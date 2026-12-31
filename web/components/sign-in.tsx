@@ -31,26 +31,31 @@ export function SignIn({
 	}
 
 	return (
-		<div className="flex flex-col gap-3">
-			<div className="flex flex-wrap gap-3">
-				<Button onClick={visit} disabled={state === "busy"}>
-					Try the sample case
-				</Button>
-				{github && (
-					<Button
-						variant="secondary"
-						onClick={goToGitHub}
-						disabled={state === "busy"}
-					>
-						Sign in with GitHub
-					</Button>
-				)}
-			</div>
+		<div className="flex flex-col">
 			{state === "failed" && (
-				<p role="alert">Signing in didn't work. Please try again.</p>
+				<p role="alert" className="p-5 pt-0">
+					Signing in didn't work. Please try again.
+				</p>
 			)}
-			<p className="text-muted text-sm">
-				The sample needs no account.
+			<Button
+				onClick={visit}
+				disabled={state === "busy"}
+				className="go rule-t!"
+			>
+				Try the sample case <span aria-hidden>→</span>
+			</Button>
+			{github && (
+				<button
+					type="button"
+					onClick={goToGitHub}
+					disabled={state === "busy"}
+					className="cell rule-t cursor-pointer"
+				>
+					Sign in with GitHub
+				</button>
+			)}
+			<p className="rule-t px-5 py-3 text-sm">
+				Three public NTSB reports. The sample needs no account.
 				{github &&
 					" With GitHub, we keep your name, email address and picture."}
 			</p>

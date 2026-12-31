@@ -1,0 +1,58 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+/** The frame around every screen: the name of the app, a bar, and what is inside. */
+export function Shell({
+	bar,
+	children,
+}: {
+	/** What stands in the bar. Without it, the link about your data does. */
+	bar?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<>
+			<div className="rule flex min-h-0 flex-1 flex-col">
+				<header className="rule-b flex shrink-0 flex-wrap items-stretch">
+					<Link
+						href="/"
+						className="cell mr-auto font-semibold text-2xl tracking-tight"
+					>
+						case-desk
+					</Link>
+					{bar ?? (
+						<Link href="/privacy" className="cell rule-l">
+							What happens to your data
+						</Link>
+					)}
+				</header>
+				<main className="relative flex min-h-0 flex-1 flex-col">
+					{children}
+				</main>
+			</div>
+			{bar && (
+				<footer className="shrink-0 pt-2 text-sm">
+					<Link href="/privacy" className="underline">
+						What happens to your data
+					</Link>
+				</footer>
+			)}
+		</>
+	);
+}
+
+/** Words on the left and a picture on the right, or below on a small screen. */
+export function Split({
+	picture,
+	children,
+}: {
+	picture: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<div className="grid flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(26rem,36%)_1fr]">
+			<div className="flex flex-col">{children}</div>
+			<div className="relative min-h-72 max-lg:rule-t lg:rule-l">{picture}</div>
+		</div>
+	);
+}

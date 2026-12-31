@@ -4,25 +4,114 @@
 @import "@openuidev/react-ui/layered/styles/openui-defaults.css";
 /* One line for each OpenUI component in use. All of them together would be 360 KB. */
 @import "@openuidev/react-ui/layered/styles/button.css";
-@import "@openuidev/react-ui/layered/styles/card.css";
 @import "@openuidev/react-ui/layered/styles/input.css";
-@import "@openuidev/react-ui/layered/styles/tag.css";
 
 @theme inline {
-	--color-page: var(--openui-background);
-	--color-ink: var(--openui-text-neutral-primary);
-	--color-muted: var(--openui-text-neutral-secondary);
-	--color-marked: var(--marked);
-	--color-line: var(--openui-border-interactive);
-	--font-sans: var(--openui-font-body);
+	--color-page: #fff;
+	--color-ink: #0c0c0c;
+	--color-muted: #5c5c5c;
+	/* Yellow always means "look here": the main button, a chosen sentence, its quote. */
+	--color-marked: #ffd800;
+	--font-sans: var(--font-grotesk), sans-serif;
+	--font-serif: var(--font-source), serif;
 }
 
-/* The highlighted quote. It must stand out from the page, in the light and in the dark. */
+/* OpenUI's components, in our colours. */
 :root {
-	--marked: oklch(0.905 0.166 98);
+	color-scheme: light;
+	--openui-text-label-default: 500 16px / 1.25 var(--font-grotesk), sans-serif;
+	--openui-text-label-sm: 500 14px / 1.25 var(--font-grotesk), sans-serif;
+	--openui-text-body-default: 400 16px / 1.5 var(--font-grotesk), sans-serif;
+	--openui-font-variation-regular: "wght" 500;
+	--openui-interactive-accent-default: #0c0c0c;
+	--openui-interactive-accent-hover: #3a3a3a;
+	--openui-interactive-accent-pressed: #0c0c0c;
+	--openui-interactive-accent-disabled: #767676;
+	--openui-border-accent: transparent;
+	--openui-border-interactive: #0c0c0c;
+	--openui-border-interactive-emphasis: #0c0c0c;
+	--openui-border-danger: currentcolor;
+	--openui-interactive-destructive-default: transparent;
+	--openui-highlight: #ffd800;
+	--openui-shadow-m: none;
+	--openui-radius-s: 0px;
+	--openui-radius-m: 0px;
+	--openui-radius-l: 0px;
 }
-@media (prefers-color-scheme: dark) {
-	:root {
-		--marked: oklch(0.476 0.103 62);
+
+@layer base {
+	:focus-visible {
+		outline: 3px solid #2440e0;
+		outline-offset: 2px;
 	}
+}
+
+/* The thin black lines that everything sits between. */
+@utility rule {
+	border: 1.5px solid var(--color-ink);
+}
+@utility rule-t {
+	border-top: 1.5px solid var(--color-ink);
+}
+@utility rule-b {
+	border-bottom: 1.5px solid var(--color-ink);
+}
+@utility rule-l {
+	border-left: 1.5px solid var(--color-ink);
+}
+
+/* The one big thing to do on a screen. */
+@utility go {
+	width: 100%;
+	justify-content: space-between;
+	background: var(--color-marked);
+	color: var(--color-ink);
+	border: 0;
+	padding: 1.25rem;
+	font-size: 1.5rem;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	&:disabled {
+		background: var(--color-marked);
+		opacity: 0.6;
+	}
+	&:focus-visible {
+		outline-offset: -5px;
+	}
+	&:where(:not(:disabled)):is(:hover, :active) {
+		background: var(--color-ink);
+		color: var(--color-page);
+	}
+}
+
+/* A part of a bar. The outline is inside, or its neighbours would cover it. */
+@utility cell {
+	display: flex;
+	align-items: center;
+	min-height: 3.25rem;
+	padding-inline: 1.25rem;
+	font-weight: 500;
+	&:focus-visible {
+		outline-offset: -4px;
+	}
+	/* Not on touch screens, where it would stay after a tap. */
+	@media (hover: hover) {
+		&:where(a, button):hover {
+			background: var(--color-marked);
+			color: var(--color-ink);
+		}
+	}
+}
+
+@utility title {
+	font-weight: 600;
+	font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem);
+	line-height: 0.98;
+	letter-spacing: -0.05em;
+}
+@utility heading {
+	font-weight: 600;
+	font-size: clamp(1.6rem, 1.3rem + 1vw, 2.1rem);
+	line-height: 1.1;
+	letter-spacing: -0.035em;
 }

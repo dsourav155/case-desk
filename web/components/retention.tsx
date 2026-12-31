@@ -5,6 +5,7 @@ import { Input } from "@openuidev/react-ui/Input";
 import { type FormEvent, useState } from "react";
 import { Confirm } from "@/components/confirm";
 import { ProblemNote } from "@/components/problem-note";
+import { Section } from "@/components/section";
 import { useDesk } from "@/components/workspace-frame";
 import { workspacesChange } from "@/lib/api";
 import { wholeNumber } from "@/lib/numbers";
@@ -58,8 +59,7 @@ export function Retention({ onChange }: { onChange: () => void }) {
 	}
 
 	return (
-		<section className="flex flex-col gap-3">
-			<h2 className="font-semibold text-xl">How long things are kept</h2>
+		<Section title="How long things are kept">
 			<form
 				onSubmit={submit}
 				onChange={() => setSaved(false)}
@@ -101,7 +101,7 @@ export function Retention({ onChange }: { onChange: () => void }) {
 					</p>
 				</Confirm>
 			)}
-		</section>
+		</Section>
 	);
 }
 

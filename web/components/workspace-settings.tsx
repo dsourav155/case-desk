@@ -13,7 +13,7 @@ export function WorkspaceSettings({ me }: { me: string | undefined }) {
 	const [changes, setChanges] = useState(0);
 	const onChange = () => setChanges((count) => count + 1);
 	if (workspace.role !== "owner")
-		return <p>Only owners can see the settings.</p>;
+		return <p className="p-5">Only owners can see the settings.</p>;
 	return (
 		<>
 			<Retention onChange={onChange} />

@@ -40,10 +40,10 @@ export function Confirm({
 			ref={dialog}
 			onClose={onClose}
 			aria-label={title}
-			className="m-auto max-w-md rounded-xl border border-line bg-page p-6 text-ink backdrop:bg-black/50"
+			className="rule m-auto max-w-md bg-page p-6 text-ink backdrop:bg-black/60"
 		>
 			<div className="flex flex-col gap-4">
-				<h2 className="wrap-anywhere font-semibold text-xl">{title}</h2>
+				<h2 className="heading wrap-anywhere">{title}</h2>
 				{children}
 				{problem && <ProblemNote problem={problem} />}
 				{/* The safe choice comes first, so that is where the focus starts. */}

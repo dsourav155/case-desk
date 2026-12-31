@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { splitPage } from "@/lib/highlight";
+import { joinLines, splitPage } from "@/lib/highlight";
 
 // The page is characters 100 to 110 of its document.
 const cut = (start?: number, end?: number, text = "0123456789") =>
@@ -90,4 +90,29 @@ test.each([
 		goesOn: false,
 	});
 	expect(page.before + page.after).toBe("0123456789");
+});
+
+const LONG = "a line that a report broke off because it had reached the margin";
+
+test("lines that only end at the margin are joined, and nothing moves", () => {
+	const text = `${LONG}\nand it goes on here`;
+	expect(joinLines(text)).toBe(`${LONG} and it goes on here`);
+	const many = `Title\n${LONG}\n${LONG}.\nNext\n\n${LONG}\n\nEnd 😀\n${LONG}\nlast`;
+	const joined = joinLines(many);
+	expect(joined).toHaveLength(many.length);
+	expect(joined.replaceAll(" ", "\n")).toBe(many.replaceAll(" ", "\n"));
+	expect(joined).toBe(
+		`Title\n${LONG} ${LONG}.\nNext\n\n${LONG}\n\nEnd 😀\n${LONG} last`,
+	);
+});
+
+test("short lines, empty lines and the ends of sentences stay", () => {
+	for (const text of [
+		"Speed 120\nHeight 300",
+		`${LONG}\n\nA new part`,
+		`${LONG}.\nA new sentence`,
+		`${LONG}:\n1. First`,
+		`${LONG}\n`,
+	])
+		expect(joinLines(text)).toBe(text);
 });

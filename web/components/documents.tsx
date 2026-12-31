@@ -84,27 +84,31 @@ export function Documents() {
 	}
 
 	return (
-		<>
+		<div
+			className={`grid flex-1 grid-cols-[minmax(0,1fr)] ${owner ? "lg:grid-cols-[1fr_minmax(26rem,34%)]" : ""}`}
+		>
 			{owner && (
-				<section className="flex flex-col gap-3">
-					<h2 className="font-semibold text-xl">Add a document</h2>
+				<section
+					aria-label="Add a document"
+					className="max-lg:rule-b lg:order-last lg:rule-l"
+				>
 					<Upload workspace={workspace.id} onUploaded={uploaded} />
 				</section>
 			)}
-			<section className="flex flex-col gap-3">
-				<h2 className="font-semibold text-xl">Documents</h2>
+			<section className="flex min-w-0 flex-col gap-4 p-5 pt-7">
+				<h2 className="title pb-6">Documents</h2>
 				{/* Always there, so that screen readers notice when the words in it change. */}
 				<p role="status">{news}</p>
 				<Listing list={list} empty="There are no documents yet.">
 					{(document) => (
 						<li
 							key={idOf(document)}
-							className="flex items-start justify-between gap-4 py-3"
+							className="flex items-start justify-between gap-4 py-4"
 						>
 							<div>
 								<Link
 									href={sourcePath(workspace.id, document.id, 1)}
-									className="wrap-anywhere underline"
+									className="wrap-anywhere font-semibold text-lg underline"
 								>
 									{document.name}
 								</Link>
@@ -142,6 +146,6 @@ export function Documents() {
 					</p>
 				</Confirm>
 			)}
-		</>
+		</div>
 	);
 }

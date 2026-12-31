@@ -18,9 +18,7 @@ export function Listing<T>({
 			{!items && !problem && <p role="status">Loading…</p>}
 			{items?.length === 0 && <p>{empty}</p>}
 			{items && items.length > 0 && (
-				<ul className="flex flex-col divide-y divide-line">
-					{items.map(children)}
-				</ul>
+				<ul className="rule-t [&>li]:rule-b">{items.map(children)}</ul>
 			)}
 			{problem && <ProblemNote problem={problem} />}
 			{more && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { Listing } from "@/components/listing";
+import { Section } from "@/components/section";
 import { When } from "@/components/when";
 import { useDesk } from "@/components/workspace-frame";
 import { type AuditEntryView, auditListAll } from "@/lib/api";
@@ -46,11 +47,10 @@ export function Activity({ me }: { me: string | undefined }) {
 		),
 	);
 	return (
-		<section className="flex flex-col gap-3">
-			<h2 className="font-semibold text-xl">Activity</h2>
-			<p className="text-muted text-sm">
-				Who did what, newest first. It never holds questions, answers or names.
-			</p>
+		<Section
+			title="Activity"
+			note="Who did what, newest first. It never holds questions, answers or names."
+		>
 			<Listing list={list} empty="Nothing has happened yet.">
 				{(entry) => (
 					<li key={idOf(entry)} className="py-3">
@@ -61,6 +61,6 @@ export function Activity({ me }: { me: string | undefined }) {
 					</li>
 				)}
 			</Listing>
-		</section>
+		</Section>
 	);
 }

@@ -1,46 +1,74 @@
 "use client";
 
-import { Button } from "@openuidev/react-ui/Button";
-import { useEffect, useRef } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import { SourceText } from "@/components/source-page";
 import type { CitationView } from "@/lib/api";
 
-/** The page a quote is on, beside the answer. The browser moves the focus in, and back again. */
+/** Whether there is room for a source beside the answer. The same width as `lg:` in the styles. */
+export const isWide = () =>
+	window.matchMedia?.("(min-width: 64rem)").matches ?? false;
+
+/**
+ * The page a quote is on: beside the answer on a wide screen, over it on a small one. The
+ * browser moves the focus in, and back again. Give it a `key` for each source.
+ */
 export function SourcePanel({
 	workspace,
 	citation,
+	letter,
+	quiet,
 	onClose,
 }: {
 	workspace: string;
 	citation: CitationView;
+	letter: string;
+	/** It opened by itself, so the focus stays where it is. */
+	quiet: boolean;
 	onClose: () => void;
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
-		dialog.current?.showModal();
-	}, []);
+		if (!dialog.current) return;
+		if (quiet) dialog.current.open = true;
+		else if (isWide()) dialog.current.show();
+		else dialog.current.showModal();
+	}, [quiet]);
+
+	/** The browser does this by itself only for a dialog that covers the page. */
+	function closeOnEscape(event: KeyboardEvent<HTMLDialogElement>) {
+		if (event.key !== "Escape") return;
+		event.preventDefault();
+		event.currentTarget.close();
+	}
+
 	return (
 		<dialog
 			ref={dialog}
+			data-beside
 			onClose={onClose}
+			onKeyDown={closeOnEscape}
 			aria-label="Source"
-			className="mr-0 ml-auto h-dvh max-h-none w-full max-w-3xl flex-col bg-page text-ink backdrop:bg-black/50 open:flex"
+			className="fixed inset-0 z-10 m-0 h-dvh max-h-none w-full max-w-none flex-col bg-page text-ink open:flex lg:right-0 lg:left-auto lg:w-1/2 lg:rule-l lg:[&:not(:modal)]:absolute lg:[&:not(:modal)]:h-full"
 		>
 			{/* Outside the part that scrolls, so that it is always there. */}
-			<form method="dialog" className="px-6 py-3">
-				<Button type="submit" variant="secondary">
+			<form
+				method="dialog"
+				className="rule-b flex shrink-0 items-center justify-between pl-5 lg:pl-9"
+			>
+				<span aria-hidden className="font-semibold text-4xl leading-none">
+					{letter}
+				</span>
+				<button type="submit" className="cell rule-l cursor-pointer">
 					Close
-				</Button>
+				</button>
 			</form>
-			<div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pb-6">
-				<SourceText
-					workspace={workspace}
-					document={citation.document_id}
-					number={citation.page}
-					start={citation.start_offset}
-					end={citation.end_offset}
-				/>
-			</div>
+			<SourceText
+				workspace={workspace}
+				document={citation.document_id}
+				number={citation.page}
+				start={citation.start_offset}
+				end={citation.end_offset}
+			/>
 		</dialog>
 	);
 }

@@ -6,6 +6,7 @@ export default defineConfig({
 	resolve: { alias: { "@": import.meta.dirname } },
 	test: {
 		environment: "jsdom",
+		setupFiles: ["tests/setup.ts"],
 		include: ["tests/**/*.test.{ts,tsx}"],
 		// Its files leave out ".js" when they load each other, which Node itself doesn't accept.
 		server: { deps: { inline: [/@openuidev/] } },

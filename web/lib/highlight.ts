@@ -43,3 +43,10 @@ export function splitPage(
 		goesOn,
 	};
 }
+
+/**
+ * Joins lines that ended only because the paper did: long ones that aren't the end of a
+ * sentence. One character takes the place of one, so every position stays right.
+ */
+export const joinLines = (text: string) =>
+	text.replace(/(?<=[^\n]{59}[^\n.:?!])\n(?=[^\n])/g, " ");

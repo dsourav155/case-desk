@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { ProblemNote } from "@/components/problem-note";
+import { Shell } from "@/components/shell";
 import { type Answer, asked, withEvent } from "@/lib/answer";
 import {
 	ask as askApi,
@@ -112,15 +113,17 @@ export function WorkspaceFrame({
 		setShown(undefined);
 	}
 
+	const opened = workspace && !("problem" in workspace) ? workspace : undefined;
 	return (
-		<div className="flex flex-col gap-6">
-			<Link href="/" className="text-muted text-sm underline">
-				All workspaces
-			</Link>
+		<Shell bar={<Bar workspace={opened} />}>
 			{!workspace ? (
-				<p role="status">Opening the workspace…</p>
+				<p role="status" className="p-5">
+					Opening the workspace…
+				</p>
 			) : "problem" in workspace ? (
-				<ProblemNote problem={workspace.problem} />
+				<div className="p-5">
+					<ProblemNote problem={workspace.problem} />
+				</div>
 			) : (
 				<DeskContext
 					value={{
@@ -134,35 +137,52 @@ export function WorkspaceFrame({
 						forget,
 					}}
 				>
-					<h1 className="font-semibold text-3xl">{workspace.name}</h1>
-					<Pages workspace={workspace} />
 					{children}
 				</DeskContext>
 			)}
-		</div>
+		</Shell>
 	);
 }
 
-function Pages({ workspace: { id, role } }: { workspace: Workspace }) {
+/** The workspace's name and its pages. On a small screen the pages get a line of their own. */
+function Bar({ workspace }: { workspace: Workspace | undefined }) {
 	const here = usePathname();
-	const pages = [
-		{ href: workspacePath(id), name: "Ask" },
-		{ href: documentsPath(id), name: "Documents" },
-	];
-	if (role === "owner")
-		pages.push({ href: settingsPath(id), name: "Settings" });
+	const pages = workspace
+		? [
+				{ href: workspacePath(workspace.id), name: "Ask" },
+				{ href: documentsPath(workspace.id), name: "Documents" },
+				...(workspace.role === "owner"
+					? [{ href: settingsPath(workspace.id), name: "Settings" }]
+					: []),
+			]
+		: [];
 	return (
-		<nav aria-label="Workspace" className="flex gap-6">
-			{pages.map(({ href, name }) => (
-				<Link
-					key={name}
-					href={href}
-					aria-current={here === href ? "page" : undefined}
-					className="underline aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+		<>
+			{workspace && (
+				<h1 className="cell wrap-anywhere min-w-0 max-w-full max-md:order-last max-md:w-full max-md:rule-t md:mr-auto md:rule-l">
+					{workspace.name}
+				</h1>
+			)}
+			<Link href="/" className="cell rule-l md:order-last">
+				All workspaces
+			</Link>
+			{workspace && (
+				<nav
+					aria-label="Workspace"
+					className="flex max-md:order-last max-md:w-full max-md:rule-t"
 				>
-					{name}
-				</Link>
-			))}
-		</nav>
+					{pages.map(({ href, name }) => (
+						<Link
+							key={name}
+							href={href}
+							aria-current={here === href ? "page" : undefined}
+							className="cell justify-center max-md:flex-1 max-md:[&+a]:rule-l md:rule-l aria-[current=page]:bg-ink aria-[current=page]:text-page"
+						>
+							{name}
+						</Link>
+					))}
+				</nav>
+			)}
+		</>
 	);
 }

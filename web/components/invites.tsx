@@ -5,6 +5,7 @@ import { Input } from "@openuidev/react-ui/Input";
 import { useState } from "react";
 import { Listing } from "@/components/listing";
 import { ProblemNote } from "@/components/problem-note";
+import { Section } from "@/components/section";
 import { When } from "@/components/when";
 import { useDesk } from "@/components/workspace-frame";
 import {
@@ -59,12 +60,10 @@ export function Invites({ onChange }: { onChange: () => void }) {
 	}
 
 	return (
-		<section className="flex flex-col gap-3">
-			<h2 className="font-semibold text-xl">Invites</h2>
-			<p className="text-muted text-sm">
-				A link lets one person in, once, within 7 days. They can read, search
-				and ask, but not change anything. We send no email: pass it on yourself.
-			</p>
+		<Section
+			title="Invites"
+			note="A link lets one person in, once, within 7 days. They can read, search and ask, but not change anything. We send no email: pass it on yourself."
+		>
 			<div>
 				<Button variant="secondary" onClick={make}>
 					Make an invite link
@@ -93,7 +92,7 @@ export function Invites({ onChange }: { onChange: () => void }) {
 				{(invite) => (
 					<li
 						key={idOf(invite)}
-						className="flex items-start justify-between gap-4 py-3"
+						className="flex items-start justify-between gap-4 py-4"
 					>
 						<p>
 							Made <When at={invite.created_at} time />, works until{" "}
@@ -110,6 +109,6 @@ export function Invites({ onChange }: { onChange: () => void }) {
 					</li>
 				)}
 			</Listing>
-		</section>
+		</Section>
 	);
 }
