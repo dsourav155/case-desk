@@ -22,6 +22,7 @@ from casedesk.answer.assistant import Assistant, Found, as_evidence
 from casedesk.core.citations import Citation, Rejected, Sentence, check
 from casedesk.core.ids import new_id
 from casedesk.core.loop import Step
+from casedesk.core.policy import Mode, Policy
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import (
     Document,
@@ -45,7 +46,6 @@ SAME_WORDS = 0.6  # of all the words in two sentences
 log = logging.getLogger(__name__)
 
 type Status = Literal["answered", "not_found", "incomplete"]
-type Mode = Literal["documents", "assistant"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +132,8 @@ async def answer(
     Raises ModelError only if no sentence was shown. Otherwise the answer is incomplete.
     If the reader leaves before the end, nothing is saved but the audit row.
     """
+    # First of all, so that nothing read later can change it. No workspace has the hub yet.
+    policy = Policy(mode, hub=False)
     tally = _Tally()
     answer_id = new_id()
     end = None  # no limit but the model's own
@@ -177,8 +179,8 @@ async def answer(
 
     steps: list[Step] = []
     shown_documents: set[str] = set()
-    if mode == "assistant":
-        helper = Assistant(model, question, look_up)
+    if policy.names:
+        helper = Assistant(model, question, look_up, policy)
         async with aclosing(helper.steps()) as taken:
             async for step in taken:
                 steps.append(step)

@@ -15,7 +15,6 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel
 from casedesk.answer.service import (
     Asker,
     Finished,
-    Mode,
     Quote,
     Shown,
     Stage,
@@ -28,6 +27,7 @@ from casedesk.core.envelope import Envelope, ErrorBody, success
 from casedesk.core.errors import AppError
 from casedesk.core.ids import is_id
 from casedesk.core.loop import Outcome, Step
+from casedesk.core.policy import Mode
 from casedesk.db.repo import for_workspace
 from casedesk.http.access import Access, Allow
 from casedesk.http.cursors import make_cursor, read_cursor

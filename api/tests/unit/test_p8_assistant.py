@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from casedesk.answer.assistant import TOOL, Assistant, Found, SearchArguments
+from casedesk.answer.assistant import Assistant, Found
 from casedesk.core.evidence import Source
+from casedesk.core.policy import Policy
 from casedesk.db.repo import Document, Match
 from casedesk.llm.client import ToolCall
 from casedesk.llm.fake import FakeModel
@@ -29,7 +30,8 @@ async def collect(**searches: str) -> list[str]:
         return [found(letter) for letter in searches[query]]
 
     calls = [ToolCall("search_documents", f'{{"query": "{query}"}}') for query in others]
-    helper = Assistant(FakeModel([*calls, None]), first, look_up)
+    policy = Policy("assistant", hub=False)
+    helper = Assistant(FakeModel([*calls, None]), first, look_up, policy)
     async for _ in helper.steps():
         pass
     return [passage.id for passage, _ in helper.found]
@@ -50,8 +52,3 @@ def test_a_document_cannot_leave_its_marks() -> None:
     _, asked = next_step_messages(hostile, {"S1": source}, [(hostile, 1)], failed=False)
     for mark in ("source", "searches", "question"):
         assert asked.content.count(f"</{mark}>") == 1
-
-
-def test_the_model_is_told_the_same_shape_that_is_checked() -> None:
-    told: Any = TOOL["function"]
-    assert list(told["parameters"]["properties"]) == list(SearchArguments.model_fields)

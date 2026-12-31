@@ -1,53 +1,20 @@
 """Collects passages in several searches, for questions that one search can't answer."""
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
-from typing import Annotated
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 
 import psycopg
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from casedesk.core.evidence import Source, label_sources
-from casedesk.core.loop import Limits, Step, Tool, ToolFailed, run_loop
+from casedesk.core.loop import Limits, Step, ToolFailed, run_loop
+from casedesk.core.policy import SEARCH, Policy, Run, Words
 from casedesk.db.repo import Document, Match
-from casedesk.intake.read import clean
 from casedesk.llm.client import ChatModel, ToolCall
 from casedesk.llm.prompts import next_step_messages
 
 SECONDS = 45  # for the whole answer. What the steps can't use is kept for writing
 LIMITS = Limits()
-SEARCH = "search_documents"
 
 type Found = tuple[Match, Document]
-
-
-def _tidy(text: str) -> str:
-    text = " ".join(clean(text).split())
-    if not text:
-        raise ValueError("must not be blank")
-    return text
-
-
-class SearchArguments(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    query: Annotated[str, Field(max_length=200), AfterValidator(_tidy)]
-
-
-TOOL = {
-    "type": "function",
-    "function": {
-        "name": SEARCH,
-        "description": "Finds the passages of the documents that fit a few words best.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "What to look for, in a few words."}
-            },
-            "required": ["query"],
-            "additionalProperties": False,
-        },
-    },
-}
 
 
 class Assistant:
@@ -58,18 +25,22 @@ class Assistant:
         model: ChatModel,
         question: str,
         look_up: Callable[[str], Awaitable[list[Found]]],
+        policy: Policy,
+        hub: Mapping[str, Run] | None = None,
     ) -> None:
         self._model = model
         self._question = question
         self._look_up = look_up
+        self._policy = policy
+        self._hub = hub or {}
         self._searches: list[tuple[str, list[Found]]] = []
         self.shown_documents: set[str] = set()  # to the model, while it chose
 
     def steps(self) -> AsyncGenerator[Step]:
         # The question itself first: no model is needed for that, and it is never worse than an
         # ordinary answer. It was checked on arrival, and may be longer than a model's query.
-        first = SearchArguments.model_construct(query=self._question)
-        tools = {SEARCH: Tool(SearchArguments, self._search)}
+        first = Words.model_construct(query=self._question)
+        tools = self._policy.tools({**self._hub, SEARCH: self._search})
         return run_loop((SEARCH, first), self._choose, tools, LIMITS)
 
     @property
@@ -85,7 +56,7 @@ class Assistant:
             best.setdefault(found[0].id, found)
         return list(best.values())
 
-    async def _search(self, arguments: SearchArguments) -> int:
+    async def _search(self, arguments: Words) -> int:
         try:
             results = await self._look_up(arguments.query)
         except psycopg.OperationalError:
@@ -94,13 +65,13 @@ class Assistant:
         return sum(len(passage.text.encode()) for passage, _ in results)
 
     async def _choose(self, steps: Sequence[Step]) -> ToolCall | None:
-        evidence = as_evidence(self.found)
+        evidence = as_evidence(self.found) if self._policy.shows_documents else {}
         self.shown_documents |= {source.document_id for source in evidence.values()}
         searches = [(query, len(results)) for query, results in self._searches]
         messages = next_step_messages(
             self._question, evidence, searches, failed=steps[-1].outcome != "done"
         )
-        call, _ = await self._model.choose_tool(messages, [TOOL])
+        call, _ = await self._model.choose_tool(messages, self._policy.offered)
         return call
 
 

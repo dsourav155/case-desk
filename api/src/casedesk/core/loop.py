@@ -39,6 +39,10 @@ class Step:
     result_bytes: int
 
 
+class ToolRefused(Exception):
+    """The tool may not be used like this."""
+
+
 class ToolFailed(Exception):
     """The tool could not do its work. The loop goes on without it."""
 
@@ -68,6 +72,8 @@ async def run_loop(
                 async with asyncio.timeout_at(min(start + limits.tool_seconds, end)):
                     size = await tools[name].run(arguments)
                 outcome = "done"
+            except ToolRefused:
+                outcome = "refused"
             except ToolFailed:
                 outcome = "failed"
             except TimeoutError:
