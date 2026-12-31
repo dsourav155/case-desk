@@ -406,12 +406,14 @@ def test_it_runs_at_startup_and_again_and_again(
     )
     app = create_app(load_settings({"DATABASE_URL": address("api"), "CASE_JWKS_URL": keys_url}))
     with TestClient(app):
+        # The log line comes a moment after the row is gone, so wait for the line.
         for _ in range(100):
-            if not column(db, "SELECT id FROM app.answers"):
+            if '"result"' in log.getvalue():
                 break
             time.sleep(0.02)
         else:
-            pytest.fail("the answer was never deleted")
+            pytest.fail("the clean-up never finished")
+    assert column(db, "SELECT id FROM app.answers") == []
     assert log.getvalue().count('"retention_failed"') == 2
     assert '"result": "documents:0 answers:1"' in log.getvalue()
     assert "secret" not in log.getvalue()
