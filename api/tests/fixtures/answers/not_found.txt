@@ -8,5 +8,5 @@ event: status
 data: {"stage":"writing"}
 
 event: done
-data: {"answer_id":"01JZ0000000000000000000003","status":"not_found","closest":[{"passage_id":"01JZ0000000000000000000002","document_id":"01JZ0000000000000000000001","document_name":"Report","page":1,"start_offset":0,"end_offset":105,"text":"The runway was wet. The left engine oil pressure dropped to 9\nThe captain declared an emergency at 14:32.","score":0.01639344262295082,"original_url":"https://example.org/a#page=1"}],"degraded":false,"cached":false}
+data: {"answer_id":"01JZ0000000000000000000003","status":"not_found","closest":[{"passage_id":"01JZ0000000000000000000002","document_id":"01JZ0000000000000000000001","document_name":"Report","page":1,"start_offset":0,"end_offset":105,"text":"The runway was wet. The left engine oil pressure dropped to 9\nThe captain declared an emergency at 14:32.","score":0.01639344262295082,"original_url":"https://example.org/a#page=1","more_pages":[{"number":2,"start_offset":62}]}],"degraded":false,"cached":false}
 

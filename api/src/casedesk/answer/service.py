@@ -78,7 +78,8 @@ class Shown:
 @dataclass(frozen=True, slots=True)
 class Finished:
     status: Status
-    closest: list[tuple[Match, Document]]  # only if nothing was found
+    # Only if nothing was found. Last: where each further page of the passage starts, and its number.
+    closest: list[tuple[Match, Document, list[tuple[int, int]]]]
     degraded: bool  # searched by words alone
     answer_id: str | None  # None: not saved, because a document was deleted or saving failed
     cached: bool  # a copy of an earlier answer
@@ -188,7 +189,7 @@ async def answer(
     evidence = as_evidence(found)
     async with pool.connection() as connection:
         repo = for_workspace(connection, workspace_id)
-        page_starts = await repo.get_page_starts([s.passage_id for s in evidence.values()])
+        page_starts = await repo.get_page_starts([passage.id for passage, _ in found])
     tally.searched_ms = tally.now()
 
     status: Status = "not_found"
@@ -244,10 +245,10 @@ async def answer(
         log.warning("answer_not_saved", exc_info=True, extra={"request_id": request_id})
         saved = False
     tally.write(status, workspace_id, request_id, cached=False)
-    closest = found[:CLOSEST] if status == "not_found" else []
+    closest = [(p, d, page_starts.get(p.id, [])) for p, d in found[:CLOSEST]]
     yield Finished(
         status,
-        closest,
+        closest if status == "not_found" else [],
         degraded,
         answer_id if saved else None,
         cached=False,

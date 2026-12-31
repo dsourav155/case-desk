@@ -129,7 +129,7 @@ export function AnswerCard({
 				{problem && <ProblemNote problem={problem} onRetry={onRetry} />}
 				{problem?.code === "BUDGET_EXCEEDED" && (
 					<Button variant="secondary" onClick={onSearch}>
-						Search instead
+						Find pages instead
 					</Button>
 				)}
 				{unfinished && !problem && (
@@ -139,7 +139,11 @@ export function AnswerCard({
 				)}
 			</div>
 			{done && done.closest.length > 0 && (
-				<Passages workspace={workspace} passages={done.closest} />
+				<Passages
+					workspace={workspace}
+					question={answer.question}
+					passages={done.closest}
+				/>
 			)}
 			{source && opened && (
 				<SourcePanel

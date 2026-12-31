@@ -696,6 +696,20 @@ export type NewInviteView = {
 export type Outcome = 'done' | 'refused' | 'failed' | 'timed_out';
 
 /**
+ * PageStart
+ */
+export type PageStart = {
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Start Offset
+     */
+    start_offset: number;
+};
+
+/**
  * PageView
  */
 export type PageView = {
@@ -769,6 +783,12 @@ export type PassageView = {
      * Original Url
      */
     original_url: string | null;
+    /**
+     * More Pages
+     *
+     * Where the passage goes on: each further page, and where that page starts.
+     */
+    more_pages?: Array<PageStart>;
 };
 
 export type Question = string;

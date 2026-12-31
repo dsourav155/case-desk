@@ -83,11 +83,15 @@ async function openSearch() {
 	return view;
 }
 
+/** A paragraph with exactly this text, also if some of its words are in bold. */
+const whole = (text: string) => (_: string, element: Element | null) =>
+	element?.tagName === "P" && element.textContent === text;
+
 function ask(question: string) {
 	fireEvent.change(screen.getByLabelText("Ask or search the documents"), {
 		target: { value: question },
 	});
-	fireEvent.click(screen.getByRole("button", { name: "Search" }));
+	fireEvent.click(screen.getByRole("button", { name: "Find pages" }));
 }
 
 test("a result leads to its place on the page, and the question is in no address", async () => {
@@ -106,7 +110,7 @@ test("a result leads to its place on the page, and the question is in no address
 	expect(link.getAttribute("href")).toBe(
 		"/w/w1/documents/d1?page=14&start=103&end=106",
 	);
-	expect(screen.getByText(passage.text)).toBeTruthy();
+	expect(screen.getByRole("listitem").textContent).toContain(passage.text);
 	expect(sent).toEqual({ question: "captain's response" });
 	expect(location.href).not.toContain("captain");
 });
@@ -115,6 +119,116 @@ test("nothing is sent for an empty question", async () => {
 	await openSearch();
 	ask("   ");
 	expect(screen.queryByText("Searching…")).toBeNull();
+});
+
+test.each(["Find pages", "Ask"])(
+	"%s with an empty box says what to do",
+	async (name) => {
+		await openSearch();
+		const box = screen.getByLabelText("Ask or search the documents");
+		expect(screen.queryByRole("alert")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name }));
+		expect(screen.getByRole("alert").textContent).toBe(
+			"Type a question first.",
+		);
+		expect(document.activeElement).toBe(box);
+		fireEvent.change(box, { target: { value: "c" } });
+		expect(screen.queryByRole("alert")).toBeNull();
+	},
+);
+
+test("a result shows the part that fits, and says how to get an answer", async () => {
+	const text = `${"SMS safety management system. ".repeat(30)}The Colgan crash killed 50.`;
+	server.use(results([{ ...passage, text }]));
+	await openSearch();
+	ask("Colgan crash");
+	const item = await screen.findByRole("listitem");
+	expect(item.textContent).toContain("…The Colgan crash killed 50.");
+	expect(item.textContent).not.toContain("SMS");
+	const bold = Array.from(item.querySelectorAll("b"), (b) => b.textContent);
+	expect(bold).toEqual(["Colgan", "crash"]);
+	expect(screen.getByText("1 passage that may help.")).toBeTruthy();
+	// Typing the next question leaves these results as they are.
+	fireEvent.change(screen.getByLabelText("Ask or search the documents"), {
+		target: { value: "SMS" },
+	});
+	expect(item.querySelectorAll("b")).toHaveLength(2);
+});
+
+test("one press gets an answer to the question the pages were found for", async () => {
+	const asked: unknown[] = [];
+	server.use(
+		results([passage]),
+		http.post(`${W}/answers`, async ({ request }) => {
+			asked.push(await request.json());
+			return refuse("RATE_LIMITED", 429, "Too many requests.");
+		}),
+	);
+	await openSearch();
+	ask("captain");
+	const button = await screen.findByRole("button", {
+		name: "Get an answer instead",
+	});
+	const box = screen.getByLabelText<HTMLInputElement>(
+		"Ask or search the documents",
+	);
+	fireEvent.change(box, { target: { value: "something else" } });
+	fireEvent.click(button);
+	await screen.findByText("Too many requests.");
+	expect(asked).toEqual([{ question: "captain" }]);
+	expect(box.value).toBe("captain");
+	expect(
+		screen.queryByRole("button", { name: "Get an answer instead" }),
+	).toBeNull();
+});
+
+test("no pages: nothing to get an answer from", async () => {
+	server.use(results([]));
+	await openSearch();
+	ask("zebra");
+	await screen.findByText(/nothing found/i);
+	expect(screen.queryByRole("button", { name: /answer instead/ })).toBeNull();
+});
+
+test("a result opens the page its words are on, and only those are highlighted", async () => {
+	const first = "SMS safety management system. ".repeat(30); // 900 characters, on page 14
+	const second = "The Colgan crash killed 50.";
+	server.use(
+		results([
+			{
+				...passage,
+				start_offset: 1000,
+				end_offset: 1000 + first.length + second.length,
+				text: first + second,
+				more_pages: [{ number: 15, start_offset: 1900 }],
+			},
+		]),
+	);
+	await openSearch();
+	ask("Colgan crash");
+	const later = await screen.findByRole("link", { name: /page 15$/ });
+	expect(later.getAttribute("href")).toBe(
+		"/w/w1/documents/d1?page=15&start=1900&end=1927",
+	);
+	cleanup();
+	await openSearch();
+	ask("management");
+	const link = await screen.findByRole("link", { name: /page 14$/ });
+	expect(link.getAttribute("href")).toContain("page=14&start=1000&end=1");
+});
+
+test("a highlight never begins on the page before the one that opens", async () => {
+	const text = `${"x ".repeat(100)}Colgan crash.`;
+	const more_pages = [{ number: 15, start_offset: 290 }];
+	server.use(
+		results([
+			{ ...passage, start_offset: 100, end_offset: 313, text, more_pages },
+		]),
+	);
+	await openSearch();
+	ask("Colgan");
+	const link = await screen.findByRole("link", { name: /page 15$/ });
+	expect(link.getAttribute("href")).toContain("page=15&start=290&end=313");
 });
 
 test("says when nothing fits, and when only words were compared", async () => {
@@ -145,7 +259,7 @@ test("a problem is shown in the API's words, and the next search works", async (
 	);
 	server.use(results([passage]));
 	ask("captain");
-	expect(await screen.findByText(passage.text)).toBeTruthy();
+	expect(await screen.findByText(whole(passage.text))).toBeTruthy();
 	expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -171,26 +285,26 @@ test("a slow first search can't replace the results of the second", async () => 
 	await openSearch();
 	ask("slow");
 	ask("fast");
-	expect(await screen.findByText("about fast")).toBeTruthy();
+	expect(await screen.findByText(whole("about fast"))).toBeTruthy();
 	finishFirst();
 	await vi.waitFor(() => expect(answered).toBe(true));
 	await new Promise((resolve) => setTimeout(resolve, 50));
-	expect(screen.queryByText("about slow")).toBeNull();
+	expect(screen.queryByText(whole("about slow"))).toBeNull();
 });
 
 test("coming back from a source page finds the results still there", async () => {
 	server.use(results([passage]));
 	const { rerender } = await openSearch();
 	ask("captain");
-	await screen.findByText(passage.text);
+	await screen.findByText(whole(passage.text));
 	rerender(<WorkspaceFrame id="w1">a source page</WorkspaceFrame>);
-	expect(screen.queryByText(passage.text)).toBeNull();
+	expect(screen.queryByText(whole(passage.text))).toBeNull();
 	rerender(
 		<WorkspaceFrame id="w1">
 			<Search />
 		</WorkspaceFrame>,
 	);
-	expect(screen.getByText(passage.text)).toBeTruthy();
+	expect(screen.getByText(whole(passage.text))).toBeTruthy();
 	expect(
 		screen.getByLabelText<HTMLInputElement>("Ask or search the documents")
 			.value,

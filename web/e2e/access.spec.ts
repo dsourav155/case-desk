@@ -74,7 +74,7 @@ for (const [size, width] of [
 		await check("source");
 		await page.keyboard.press("Escape");
 		await box.fill("engine");
-		await page.getByRole("button", { name: "Search" }).click();
+		await page.getByRole("button", { name: "Find pages" }).click();
 		await page.getByText(/best first/).waitFor();
 		await check("passages");
 		await page

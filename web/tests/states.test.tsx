@@ -237,7 +237,7 @@ test("a search can be tried again", async () => {
 	);
 	await openDesk(<Search />);
 	type("oil");
-	fireEvent.click(screen.getByRole("button", { name: "Search" }));
+	fireEvent.click(screen.getByRole("button", { name: "Find pages" }));
 	await screen.findByRole("alert");
 	server.use(
 		http.post(`${W}/search`, () => ok({ passages: [], degraded: false })),
@@ -268,7 +268,7 @@ test("without allowance left, searching is offered in place of asking again", as
 	expect((await screen.findByRole("alert")).textContent).toMatch(/tomorrow/);
 	expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 	type("something else");
-	fireEvent.click(screen.getByRole("button", { name: "Search instead" }));
+	fireEvent.click(screen.getByRole("button", { name: "Find pages instead" }));
 	expect(await screen.findByText(/Nothing found/)).toBeTruthy();
 	expect(searched).toEqual(["Why did the oil leak?"]);
 });

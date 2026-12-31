@@ -29,7 +29,7 @@ import { type Problem, problemOf } from "@/lib/problem";
 type Shown =
 	| { kind: "searching" }
 	| { kind: "failed"; question: string; problem: Problem }
-	| { kind: "passages"; results: SearchResults }
+	| { kind: "passages"; question: string; results: SearchResults }
 	| { kind: "answer"; answer: Answer };
 
 interface Desk {
@@ -99,7 +99,7 @@ export function WorkspaceFrame({
 		if (signal.aborted) return;
 		setShown(
 			data
-				? { kind: "passages", results: data.data }
+				? { kind: "passages", question, results: data.data }
 				: { kind: "failed", question, problem: problemOf(error, response) },
 		);
 	}

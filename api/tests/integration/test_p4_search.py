@@ -123,7 +123,20 @@ def test_the_best_passages_with_where_they_are(client: TestClient, db: psycopg.C
         "text": RUNWAY,
         "score": 0,
         "original_url": "https://example.org/a#page=3",
+        "more_pages": [],
     }
+
+
+def test_where_a_passage_goes_on(client: TestClient, db: psycopg.Connection) -> None:
+    place = make_place(db)
+    document, _ = add(db, place, "Landing", RUNWAY)
+    end = 7 + len(RUNWAY)
+    # Page 4 starts inside the passage. Page 5 starts right after it.
+    for number, start in ((3, 0), (4, 15), (5, end)):
+        db.execute("INSERT INTO app.pages VALUES (%s, %s, %s, 'x')", (document, number, start))
+    [found] = ask(client, place, "Why was the runway wet?").json()["data"]["passages"]
+    assert found["page"] == 3
+    assert found["more_pages"] == [{"number": 4, "start_offset": 15}]
 
 
 def test_only_words_while_the_model_is_not_available(

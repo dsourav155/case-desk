@@ -5485,6 +5485,24 @@
           "timed_out"
         ]
       },
+      "PageStart": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "start_offset": {
+            "type": "integer",
+            "title": "Start Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "start_offset"
+        ],
+        "title": "PageStart"
+      },
       "PageView": {
         "properties": {
           "document_id": {
@@ -5579,6 +5597,15 @@
               }
             ],
             "title": "Original Url"
+          },
+          "more_pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageStart"
+            },
+            "type": "array",
+            "title": "More Pages",
+            "description": "Where the passage goes on: each further page, and where that page starts.",
+            "default": []
           }
         },
         "type": "object",

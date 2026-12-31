@@ -1,7 +1,8 @@
 "use client";
 
+import { Button } from "@openuidev/react-ui/Button";
 import Link from "next/link";
-import type { FormEvent } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { AnswerCard } from "@/components/answer-card";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
 import { ProblemNote } from "@/components/problem-note";
@@ -13,11 +14,28 @@ import { SAMPLE_QUESTIONS } from "@/lib/sample-questions";
 /** One box for both: asking gives an answer, searching gives the passages themselves. */
 export function Search() {
 	const { workspace, question, setQuestion, shown, search, ask } = useDesk();
-	const typed = question.trim();
+	const [empty, setEmpty] = useState(false);
+	const box = useRef<HTMLInputElement>(null);
+
+	function go(what: typeof ask) {
+		const typed = question.trim();
+		if (typed) what(typed);
+		else {
+			setEmpty(true);
+			box.current?.focus();
+		}
+	}
+
+	/** For a question that isn't typed: a ready one, or the one these pages were found for. */
+	function askThis(chosen: string) {
+		setQuestion(chosen);
+		setEmpty(false);
+		ask(chosen);
+	}
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
-		if (typed) ask(typed);
+		go(ask);
 	}
 
 	return (
@@ -48,10 +66,7 @@ export function Search() {
 								<button
 									type="button"
 									className="cell w-full cursor-pointer py-3 text-left text-lg leading-snug"
-									onClick={() => {
-										setQuestion(sample);
-										ask(sample);
-									}}
+									onClick={() => askThis(sample)}
 								>
 									{sample}
 								</button>
@@ -73,7 +88,12 @@ export function Search() {
 					</div>
 				)}
 				{shown?.kind === "passages" && (
-					<Results workspace={workspace.id} {...shown.results} />
+					<Results
+						workspace={workspace.id}
+						question={shown.question}
+						onAsk={() => askThis(shown.question)}
+						{...shown.results}
+					/>
 				)}
 				{shown?.kind === "answer" && (
 					<AnswerCard
@@ -86,36 +106,45 @@ export function Search() {
 			</div>
 			<form
 				onSubmit={submit}
-				className="rule-t sticky bottom-0 flex shrink-0 items-stretch bg-page"
+				className="rule-t sticky bottom-0 flex shrink-0 flex-wrap items-stretch bg-page"
 			>
-				<div className="min-w-0 flex-1 has-focus-visible:shadow-[inset_0_0_0_3px_#2440e0]">
-					<label
-						htmlFor="question"
-						className="block px-5 pt-2.5 text-muted text-sm"
-					>
-						Ask or search the documents
-					</label>
+				<div className="min-w-0 basis-full sm:flex-1 sm:basis-0 has-focus-visible:shadow-[inset_0_0_0_3px_#2440e0]">
+					<div className="flex flex-wrap gap-x-3 px-5 pt-2.5 text-sm">
+						<label htmlFor="question" className="text-muted">
+							Ask or search the documents
+						</label>
+						{empty && (
+							<p id="empty" role="alert" className="font-semibold">
+								Type a question first.
+							</p>
+						)}
+					</div>
 					<input
+						ref={box}
 						id="question"
+						aria-describedby={empty ? "empty" : undefined}
 						type="search"
 						maxLength={1000}
 						value={question}
-						onChange={(event) => setQuestion(event.target.value)}
+						onChange={(event) => {
+							setQuestion(event.target.value);
+							setEmpty(false);
+						}}
 						className="w-full px-5 pb-2.5 text-lg outline-none"
 					/>
 				</div>
 				<button
 					type="submit"
-					className="cell cursor-pointer bg-ink text-page sm:px-8"
+					className="cell flex-1 cursor-pointer justify-center bg-ink text-page sm:flex-none sm:px-8"
 				>
 					Ask
 				</button>
 				<button
 					type="button"
-					onClick={() => typed && search(typed)}
-					className="cell cursor-pointer sm:px-6"
+					onClick={() => go(search)}
+					className="cell flex-1 cursor-pointer justify-center max-sm:rule-t sm:flex-none sm:px-6"
 				>
-					Search
+					Find pages
 				</button>
 			</form>
 		</div>
@@ -124,19 +153,34 @@ export function Search() {
 
 function Results({
 	workspace,
+	question,
 	passages,
 	degraded,
-}: SearchResults & { workspace: string }) {
+	onAsk,
+}: SearchResults & {
+	workspace: string;
+	question: string;
+	onAsk: () => void;
+}) {
 	const count = passages.length;
 	return (
 		<>
-			<p role="status" className="p-5">
-				{count === 0
-					? "Nothing found. Try other words."
-					: `${count} ${count === 1 ? "passage" : "passages"}, best first.`}
-				{degraded && ` ${BY_WORDS_ONLY}`}
-			</p>
-			<Passages workspace={workspace} passages={passages} />
+			<div className="flex flex-wrap items-center justify-between gap-3 p-5">
+				<p role="status">
+					{count === 0
+						? "Nothing found. Try other words."
+						: count === 1
+							? "1 passage that may help."
+							: `${count} passages that may help, best first.`}
+					{degraded && ` ${BY_WORDS_ONLY}`}
+				</p>
+				{count > 0 && (
+					<Button variant="secondary" onClick={onAsk}>
+						Get an answer instead
+					</Button>
+				)}
+			</div>
+			<Passages workspace={workspace} question={question} passages={passages} />
 		</>
 	);
 }

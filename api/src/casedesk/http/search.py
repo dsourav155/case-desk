@@ -35,6 +35,11 @@ class SearchRequest(BaseModel):
     limit: int = Field(10, ge=1, le=20)
 
 
+class PageStart(BaseModel):
+    number: int
+    start_offset: int
+
+
 class PassageView(BaseModel):
     passage_id: str
     document_id: str
@@ -45,6 +50,9 @@ class PassageView(BaseModel):
     text: str
     score: float
     original_url: str | None
+    more_pages: list[PageStart] = Field(
+        [], description="Where the passage goes on: each further page, and where that page starts."
+    )
 
 
 class SearchResults(BaseModel):
@@ -52,7 +60,9 @@ class SearchResults(BaseModel):
     degraded: bool
 
 
-def passage_view(passage: Match, document: Document) -> PassageView:
+def passage_view(
+    passage: Match, document: Document, page_starts: list[tuple[int, int]]
+) -> PassageView:
     return PassageView(
         passage_id=passage.id,
         document_id=document.id,
@@ -63,6 +73,7 @@ def passage_view(passage: Match, document: Document) -> PassageView:
         text=passage.text,
         score=passage.score,
         original_url=original_page(document, passage.page),
+        more_pages=[PageStart(number=n, start_offset=start) for start, n in page_starts],
     )
 
 
@@ -86,9 +97,10 @@ async def passages(
     async with pool.connection() as connection:
         repo = for_workspace(connection, access.workspace.id)
         found = await repo.get_documents(list({p.document_id for p in results.passages}))
+        page_starts = await repo.get_page_starts([p.id for p in results.passages])
     documents = {document.id: document for document in found}
     views = [
-        passage_view(passage, document)
+        passage_view(passage, document, page_starts.get(passage.id, []))
         for passage in results.passages
         # Not there: deleted since the search.
         if (document := documents.get(passage.document_id))

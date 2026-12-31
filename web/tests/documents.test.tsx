@@ -287,7 +287,7 @@ test("a deleted document leaves the list, and the last answer goes too", async (
 	);
 	const { rerender } = await openDesk(<Search />);
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "oil" } });
-	fireEvent.click(screen.getByRole("button", { name: "Search" }));
+	fireEvent.click(screen.getByRole("button", { name: "Find pages" }));
 	await screen.findByText(/nothing found/i);
 	rerender(
 		<WorkspaceFrame id="w1">

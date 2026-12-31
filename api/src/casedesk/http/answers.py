@@ -191,7 +191,7 @@ def _event(
         case Shown():
             return SentenceEvent(data=_sentence(what))
         case Finished():
-            closest = [passage_view(passage, document) for passage, document in what.closest]
+            closest = [passage_view(*each) for each in what.closest]
             done = DoneView(
                 answer_id=what.answer_id,
                 status=what.status,
