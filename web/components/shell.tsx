@@ -54,13 +54,18 @@ export function Shell({
 /** Words on the left and a picture on the right, or below on a small screen. */
 export function Split({
 	picture,
+	more = false,
 	children,
 }: {
 	picture: ReactNode;
+	/** Something follows. It starts at the bottom of a wide screen, so that people see it. */
+	more?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<div className="grid flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(26rem,36%)_1fr]">
+		<div
+			className={`grid flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(26rem,36%)_1fr] ${more ? "lg:min-h-[calc(100dvh-7.85rem)]" : ""}`}
+		>
 			<div className="flex flex-col">{children}</div>
 			<div className="relative min-h-72 max-lg:rule-t lg:rule-l">{picture}</div>
 		</div>

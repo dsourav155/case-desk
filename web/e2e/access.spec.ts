@@ -41,7 +41,7 @@ for (const [size, width] of [
 			found.push(...(await mistakes(page, screen)));
 
 		await page.goto("/");
-		await page.getByText("API connected").waitFor();
+		await page.getByText(/three public crash reports/).waitFor();
 		await check("start");
 		await page.goto("/privacy");
 		await check("privacy");
@@ -207,12 +207,16 @@ test("a sleeping server is told apart from a broken one", async ({
 		await route.continue();
 	});
 	await page.goto("/");
+	const button = page.getByRole("button", { name: "Try the sample case" });
+	const before = await button.boundingBox();
 	await expect(page.getByText(/Waking up the server/)).toBeVisible();
+	// Nobody misses the button because the words below it changed.
+	expect(await button.boundingBox()).toEqual(before);
 	const folder = page.locator("main img").first();
 	await expect(folder).toHaveAttribute("src", /sleep/);
 	expect(await mistakes(page, "asleep")).toEqual([]);
 	wake();
-	await expect(page.getByText("API connected")).toBeVisible();
+	await expect(page.getByText(/three public crash reports/)).toBeVisible();
 	await expect(folder).toHaveAttribute("src", /hero/);
 	expect(complaints).toEqual([]);
 });

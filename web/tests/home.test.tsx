@@ -10,8 +10,11 @@ import {
 	test,
 	vi,
 } from "vitest";
+import { Example } from "@/components/example";
 import { SignIn } from "@/components/sign-in";
 import { Workspaces } from "@/components/workspaces";
+import { EXAMPLE } from "@/lib/example";
+import { SAMPLE_QUESTIONS } from "@/lib/sample-questions";
 import { getToken, signOut } from "@/lib/session";
 
 const refresh = vi.fn();
@@ -147,3 +150,26 @@ test("says when there are none, and when they can't be loaded", async () => {
 	render(<Workspaces />);
 	expect(await screen.findByRole("alert")).toBeTruthy();
 });
+
+test("the example is one of the ready questions, and only its quote is marked", () => {
+	const { container } = render(<Example />);
+	expect(SAMPLE_QUESTIONS).toContain(EXAMPLE.question);
+	expect(screen.getByRole("heading", { name: EXAMPLE.question })).toBeTruthy();
+	expect(container.querySelector("mark")?.textContent).toBe(EXAMPLE.quote);
+	expect(container.querySelector("blockquote")?.textContent).toBe(
+		EXAMPLE.before + EXAMPLE.quote + EXAMPLE.after,
+	);
+	expect(screen.getByText(/page 159/)).toBeTruthy();
+});
+
+test.each([true, false])(
+	"the code is one click away (GitHub sign-in: %s)",
+	(github) => {
+		render(<SignIn github={github} failed={false} />);
+		const link = screen.getByRole("link", { name: /how it's built/ });
+		expect(link.getAttribute("href")).toBe(
+			"https://github.com/dsourav155/case-desk",
+		);
+		expect(link.getAttribute("rel")).toContain("noopener");
+	},
+);

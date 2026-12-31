@@ -1,5 +1,8 @@
 import type { Route } from "next";
 
+/** The code of this app. */
+export const CODE = "https://github.com/dsourav155/case-desk";
+
 export const workspacePath = (workspace: string) =>
 	`/w/${encodeURIComponent(workspace)}` as Route;
 

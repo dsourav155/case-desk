@@ -4,7 +4,7 @@ import { Button } from "@openuidev/react-ui/Button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { workspacesListMine } from "@/lib/api";
-import { workspacePath } from "@/lib/links";
+import { CODE, workspacePath } from "@/lib/links";
 import { isSignedIn, signInAsVisitor, startGitHubSignIn } from "@/lib/session";
 
 export function SignIn({
@@ -54,21 +54,27 @@ export function SignIn({
 					</>
 				)}
 			</Button>
-			{github && (
-				<button
-					type="button"
-					onClick={goToGitHub}
-					disabled={busy}
-					className="cell rule-t cursor-pointer"
+			<div className="rule-t flex flex-wrap">
+				<a
+					href={CODE}
+					target="_blank"
+					rel="noopener noreferrer"
+					title="On GitHub, in a new tab"
+					className="cell flex-1 whitespace-nowrap"
 				>
-					Sign in with GitHub
-				</button>
-			)}
-			<p className="rule-t px-5 py-3 text-sm">
-				Three public NTSB reports. The sample needs no account.
-				{github &&
-					" With GitHub, we keep your name, email address and picture."}
-			</p>
+					See how it's built
+				</a>
+				{github && (
+					<button
+						type="button"
+						onClick={goToGitHub}
+						disabled={busy}
+						className="cell rule-l flex-1 cursor-pointer whitespace-nowrap"
+					>
+						Sign in with GitHub
+					</button>
+				)}
+			</div>
 		</div>
 	);
 }

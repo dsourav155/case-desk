@@ -79,17 +79,17 @@ test("the folder sleeps while the server does, and wakes up with it", async () =
 	const { container } = render(
 		<>
 			<Folder />
-			<ApiStatus />
+			<ApiStatus>All is well.</ApiStatus>
 		</>,
 	);
 	expect(picture(container)).toContain("hero");
 	await pass(1000);
-	expect(screen.getByRole("status").textContent).toBe("Connecting to the API…");
+	expect(screen.getByRole("status").textContent).toBe("");
 	await pass(2500);
 	expect(screen.getByRole("status").textContent).toMatch(/waking up/i);
 	expect(picture(container)).toContain("sleep");
 	await answer();
-	expect(await screen.findByText("API connected")).toBeTruthy();
+	expect(await screen.findByText("All is well.")).toBeTruthy();
 	expect(picture(container)).toContain("hero");
 });
 
@@ -104,13 +104,13 @@ test("an API that can't be reached is asked again, until it answers", async () =
 	const { container, unmount } = render(
 		<>
 			<Folder />
-			<ApiStatus />
+			<ApiStatus>All is well.</ApiStatus>
 		</>,
 	);
-	expect(await screen.findByText("The API can't be reached")).toBeTruthy();
+	expect(await screen.findByText("The server can't be reached")).toBeTruthy();
 	expect(picture(container)).toContain("sleep");
 	await pass(12_000);
-	expect(await screen.findByText("API connected")).toBeTruthy();
+	expect(await screen.findByText("All is well.")).toBeTruthy();
 	expect(asked).toBe(3);
 	await pass(30_000);
 	expect(asked).toBe(3);
@@ -126,8 +126,8 @@ test("nobody is asked any more once the page is left", async () => {
 			return HttpResponse.error();
 		}),
 	);
-	const { unmount } = render(<ApiStatus />);
-	await screen.findByText("The API can't be reached");
+	const { unmount } = render(<ApiStatus>All is well.</ApiStatus>);
+	await screen.findByText("The server can't be reached");
 	unmount();
 	await pass(30_000);
 	expect(asked).toBe(1);
