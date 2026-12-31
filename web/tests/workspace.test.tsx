@@ -84,7 +84,7 @@ async function openSearch() {
 }
 
 function ask(question: string) {
-	fireEvent.change(screen.getByLabelText("Search the documents"), {
+	fireEvent.change(screen.getByLabelText("Ask or search the documents"), {
 		target: { value: question },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -192,7 +192,8 @@ test("coming back from a source page finds the results still there", async () =>
 	);
 	expect(screen.getByText(passage.text)).toBeTruthy();
 	expect(
-		screen.getByLabelText<HTMLInputElement>("Search the documents").value,
+		screen.getByLabelText<HTMLInputElement>("Ask or search the documents")
+			.value,
 	).toBe("captain");
 });
 

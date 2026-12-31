@@ -101,5 +101,8 @@ jobs:
       - name: Lint, types, tests and a real build
         run: make check-web
 
+      - name: The whole path in a real browser
+        run: make e2e
+
       - name: Known vulnerabilities
         run: make audit-web

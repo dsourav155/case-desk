@@ -1,14 +1,29 @@
-import type { Failure } from "@/lib/api";
+import type { Code, Failure } from "@/lib/api/generated";
 
 export interface Problem {
-	code?: Failure["error"]["code"];
+	code?: Code;
 	message: string;
 }
 
 /** What went wrong, in words to show. Anything that isn't the API's own reply means no contact. */
-export function problemOf(error: unknown): Problem {
+export function problemOf(error: unknown, response?: Response): Problem {
 	const known = (error as Partial<Failure> | undefined)?.error;
-	return known?.message
-		? { code: known.code, message: known.message }
-		: { message: "The API can't be reached right now. Please try again." };
+	if (!known?.message)
+		return { message: "The API can't be reached right now. Please try again." };
+	const wait = Number(response?.headers.get("Retry-After"));
+	const message = wait
+		? `${known.message} Wait ${inWords(wait)}.`
+		: known.message;
+	return { code: known.code, message };
+}
+
+function inWords(seconds: number): string {
+	const [size, unit] =
+		seconds < 100
+			? [1, "second"]
+			: seconds < 6000
+				? [60, "minute"]
+				: [3600, "hour"];
+	const count = Math.ceil(seconds / size);
+	return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test check audit eval eval-answers api web client setup-web check-web audit-web openapi tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test check audit eval eval-answers api web client setup-web check-web e2e audit-web openapi tokens db-up db-down migrate
 UV := uv --directory api
 WEB := pnpm --dir web
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
@@ -59,6 +59,10 @@ check-web: ## Everything that must pass in the web app (needs make setup and mak
 	$(WEB) typecheck
 	$(WEB) test
 	$(WEB) test:built
+
+e2e: ## The whole path in a real browser, with a stand-in model (needs make setup and make db-up)
+	$(WEB) exec playwright install --only-shell chromium
+	$(WEB) test:e2e
 
 audit-web: ## Known vulnerabilities in the web app's dependencies
 	$(WEB) audit

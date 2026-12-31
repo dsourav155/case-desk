@@ -16,32 +16,33 @@ interface Place {
 	end?: number;
 }
 
-/** One page of a document. Give it a `key` for each place, so that it starts afresh. */
+/** One page of a document, as a page of its own. */
 export function SourcePage(place: Place) {
+	return (
+		<>
+			<Link href={workspacePath(place.workspace)} className="underline">
+				Back to your question
+			</Link>
+			<SourceText {...place} />
+		</>
+	);
+}
+
+/** Give it a `key` for each place, so that it starts afresh. */
+export function SourceText(place: Place) {
 	const { workspace, document, number } = place;
 	const [page, setPage] = useState<PageView | { problem: Problem }>();
 	useEffect(() => {
 		documentsGetPage({
 			path: { workspace_id: workspace, document_id: document, number },
-		}).then(({ data, error }) =>
-			setPage(data?.data ?? { problem: problemOf(error) }),
+		}).then(({ data, error, response }) =>
+			setPage(data?.data ?? { problem: problemOf(error, response) }),
 		);
 	}, [workspace, document, number]);
 
-	return (
-		<>
-			<Link href={workspacePath(workspace)} className="underline">
-				Back to search
-			</Link>
-			{!page ? (
-				<p role="status">Opening the page…</p>
-			) : "problem" in page ? (
-				<ProblemNote problem={page.problem} />
-			) : (
-				<Text page={page} {...place} />
-			)}
-		</>
-	);
+	if (!page) return <p role="status">Opening the page…</p>;
+	if ("problem" in page) return <ProblemNote problem={page.problem} />;
+	return <Text page={page} {...place} />;
 }
 
 function Text({ page, workspace, start, end }: Place & { page: PageView }) {

@@ -16,7 +16,8 @@
 		"lint": "biome ci .",
 		"typecheck": "next typegen && tsc --noEmit",
 		"test": "vitest run",
-		"test:built": "vitest run --config vitest.built.config.ts"
+		"test:built": "vitest run --config vitest.built.config.ts",
+		"test:e2e": "playwright test"
 	},
 	"dependencies": {
 		"@openuidev/react-ui": "0.20.8",
@@ -29,6 +30,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.12",
 		"@hey-api/openapi-ts": "^0.99.0",
+		"@playwright/test": "1.66.1",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",

@@ -13,6 +13,7 @@
 	--color-ink: var(--openui-text-neutral-primary);
 	--color-muted: var(--openui-text-neutral-secondary);
 	--color-marked: var(--marked);
+	--color-line: var(--openui-border-interactive);
 	--font-sans: var(--openui-font-body);
 }
 
