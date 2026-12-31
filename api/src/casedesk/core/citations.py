@@ -6,7 +6,7 @@ sentence says what the quote means.
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -111,8 +111,7 @@ def check(line: str, evidence: Mapping[str, Source]) -> Sentence | Rejected | No
             return Rejected("quote")
         start, end = place
         citations.append(Citation(source, source.start_offset + start, source.start_offset + end))
-    proven = {n for c in citations for n in _numbers(c.text)}
-    if not _numbers(text) <= proven:
+    if not _proves_numbers(citations, text):
         return Rejected("number")
     return Sentence(text, tuple(citations))
 
@@ -123,6 +122,8 @@ LABEL = re.compile(r"\s*[\[(]\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*[\])]")
 # An address, an email address, or marks that mean something in HTML or Markdown.
 NOT_PLAIN = re.compile(r"://|www\.|[\w-]{2,}\.[a-z]{2,}|[@<>`]|\*\*|\]\(", re.IGNORECASE)
 NUMBER = re.compile(r"\d+(?:[.,:/]\d+)*")
+# "flight 214", but not the 14 in "AAR-14-01" or the year in "flight 214, 2013".
+NAMED_NUMBER = re.compile(rf"([^\W\d_]+)\s+({NUMBER.pattern})")
 THOUSANDS = re.compile(r",(?=\d{3}(?!\d))")
 
 
@@ -147,6 +148,28 @@ def _is_plain(text: str) -> bool:
 
 def _numbers(text: str) -> set[str]:
     return {THOUSANDS.sub("", number) for number in NUMBER.findall(text)}
+
+
+def _named_numbers(text: str) -> set[tuple[str, str]]:
+    found = NAMED_NUMBER.findall(text)
+    return {(word.casefold(), THOUSANDS.sub("", number)) for word, number in found}
+
+
+def _proves_numbers(citations: Iterable[Citation], sentence: str) -> bool:
+    """Every number must be in a quote, or in the quoted document's name after the same word.
+
+    With "flight 214" in the name, "flight 214" is fine and "214 people" is not.
+    """
+    quoted: set[str] = set()
+    named: set[tuple[str, str]] = set()
+    for citation in citations:
+        quoted |= _numbers(citation.text)
+        named |= _named_numbers(citation.source.document_name)
+
+    def remove(match: re.Match[str]) -> str:
+        return " " if _named_numbers(match[0]) <= named else match[0]
+
+    return _numbers(NAMED_NUMBER.sub(remove, sentence)) <= quoted
 
 
 # --- The quote ---

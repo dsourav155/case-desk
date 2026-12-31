@@ -160,6 +160,43 @@ def test_numbers_may_come_from_different_quotes() -> None:
     assert len(checked.citations) == 2
 
 
+NAMED = {
+    "S1": Source("p1", "d1", "NTSB AAR-14-01: Asiana Airlines flight 214, 2013", 1, 0, TEXT),
+    "S2": Source("p2", "d2", "Colgan Air Flight 3,407", 1, 0, TEXT),
+    "S3": Source("p3", "d3", "Report", 1, 0, TEXT),
+}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "label", "allowed"),
+    [
+        ("The crew of flight 214 was unable to recover.", "S1", True),
+        ("Flight 214's crew was unable to recover.", "S1", True),
+        ("The crew of Flight  214.", "S1", True),
+        ("Flight 3407 could not recover.", "S2", True),
+        # The number alone could mean anything.
+        ("214 people were unable to recover.", "S1", False),
+        ("The crew of 214 was unable to recover.", "S1", False),
+        ("14 people were unable to recover.", "S1", False),
+        ("The crew was unable to recover in 2013.", "S1", False),
+        ("AAR 14 says that they were unable to recover.", "S1", False),
+        ("Flight 21 was unable to recover.", "S1", False),
+        ("Flight 2140 was unable to recover.", "S1", False),
+        ("Preflight 214 was unable to recover.", "S1", False),
+        ("On flight 214, 9 were unable to recover.", "S1", False),
+        ("On flight 214, 214 were unable to recover.", "S1", False),
+        # Only the name of the document that is quoted.
+        ("Flight 214 was unable to recover.", "S2", False),
+        ("Flight 214 was unable to recover.", "S3", False),
+    ],
+)
+def test_a_number_may_come_from_the_name_with_the_word_before_it(
+    sentence: str, label: str, allowed: bool
+) -> None:
+    checked = check(line("the crew was unable to recover", sentence, label), NAMED)
+    assert isinstance(checked, Sentence) if allowed else checked == Rejected("number")
+
+
 @pytest.mark.parametrize(
     ("written", "shown"),
     [
