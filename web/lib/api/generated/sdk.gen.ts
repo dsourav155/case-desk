@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AnswersAskData, AnswersAskErrors, AnswersAskResponse, AnswersAskResponses, AnswersGetOneData, AnswersGetOneErrors, AnswersGetOneResponses, AnswersListMineData, AnswersListMineErrors, AnswersListMineResponses, AuditListAllData, AuditListAllErrors, AuditListAllResponses, DocumentsDeleteData, DocumentsDeleteErrors, DocumentsDeleteResponses, DocumentsGetOneData, DocumentsGetOneErrors, DocumentsGetOneResponses, DocumentsGetPageData, DocumentsGetPageErrors, DocumentsGetPageResponses, DocumentsListAllData, DocumentsListAllErrors, DocumentsListAllResponses, DocumentsUploadData, DocumentsUploadErrors, DocumentsUploadResponses, HealthLiveData, HealthLiveErrors, HealthLiveResponses, HealthReadyData, HealthReadyErrors, HealthReadyResponses, InvitesAcceptData, InvitesAcceptErrors, InvitesAcceptResponses, InvitesCancelData, InvitesCancelErrors, InvitesCancelResponses, InvitesCreateData, InvitesCreateErrors, InvitesCreateResponses, InvitesListOpenData, InvitesListOpenErrors, InvitesListOpenResponses, MembersListAllData, MembersListAllErrors, MembersListAllResponses, MembersRemoveData, MembersRemoveErrors, MembersRemoveResponses, SearchPassagesData, SearchPassagesErrors, SearchPassagesResponses, WorkspacesChangeData, WorkspacesChangeErrors, WorkspacesChangeResponses, WorkspacesGetOneData, WorkspacesGetOneErrors, WorkspacesGetOneResponses, WorkspacesListMineData, WorkspacesListMineErrors, WorkspacesListMineResponses } from './types.gen';
+import type { AnswersAskData, AnswersAskErrors, AnswersAskResponse, AnswersAskResponses, AnswersGetOneData, AnswersGetOneErrors, AnswersGetOneResponses, AnswersListMineData, AnswersListMineErrors, AnswersListMineResponses, AuditListAllData, AuditListAllErrors, AuditListAllResponses, DocumentsDeleteData, DocumentsDeleteErrors, DocumentsDeleteResponses, DocumentsGetOneData, DocumentsGetOneErrors, DocumentsGetOneResponses, DocumentsGetPageData, DocumentsGetPageErrors, DocumentsGetPageResponses, DocumentsListAllData, DocumentsListAllErrors, DocumentsListAllResponses, DocumentsUploadData, DocumentsUploadErrors, DocumentsUploadResponses, HealthLiveData, HealthLiveErrors, HealthLiveResponses, HealthReadyData, HealthReadyErrors, HealthReadyResponses, InvitesAcceptData, InvitesAcceptErrors, InvitesAcceptResponses, InvitesCancelData, InvitesCancelErrors, InvitesCancelResponses, InvitesCreateData, InvitesCreateErrors, InvitesCreateResponses, InvitesListOpenData, InvitesListOpenErrors, InvitesListOpenResponses, MembersListAllData, MembersListAllErrors, MembersListAllResponses, MembersRemoveData, MembersRemoveErrors, MembersRemoveResponses, SearchPassagesData, SearchPassagesErrors, SearchPassagesResponses, WorkspacesChangeData, WorkspacesChangeErrors, WorkspacesChangeResponses, WorkspacesGetOneData, WorkspacesGetOneErrors, WorkspacesGetOneResponses, WorkspacesListMineData, WorkspacesListMineErrors, WorkspacesListMineResponses, WorkspacesLiveData, WorkspacesLiveErrors, WorkspacesLiveResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -70,6 +70,19 @@ export const workspacesChange = <ThrowOnError extends boolean = false>(options: 
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Can live items be read right now?
+ *
+ * Asking also wakes the integration hub, which takes about a minute. Ask again until then.
+ *
+ * Always false in a workspace without live items.
+ */
+export const workspacesLive = <ThrowOnError extends boolean = false>(options: Options<WorkspacesLiveData, ThrowOnError>): RequestResult<WorkspacesLiveResponses, WorkspacesLiveErrors, ThrowOnError> => (options.client ?? client).get<WorkspacesLiveResponses, WorkspacesLiveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspaces/{workspace_id}/live',
+    ...options
 });
 
 /**

@@ -27,6 +27,8 @@ from casedesk.intake.read import clean
 SECONDS = 9  # less than a step has, so a slow hub doesn't look like our own limit
 MAX_RESULT = 16 * 1024  # bytes, as the hub promises
 MAX_REPLY = 48 * 1024  # with everything around the result. Quote marks in it can double its size
+WAKE_SECONDS = 5  # starting takes about a minute, so whoever asks has to ask again anyway
+WAKE_AGAIN = 3  # seconds in which everyone gets the same answer
 RESULTS = 5
 CHANGES = 10
 MAX_QUERY = 200  # characters
@@ -97,6 +99,34 @@ class Hub:
     def __init__(self, url: str, key: str) -> None:
         self._url = url
         self._headers = {"Authorization": f"Bearer {key}"}
+        self._waking: asyncio.Task[bool] | None = None
+        self._woken_at = 0.0
+
+    async def is_awake(self) -> bool:
+        """Asking also wakes it: on free hosting it sleeps when nobody needs it.
+
+        However many people ask, the hub gets one request.
+        """
+        now = asyncio.get_running_loop().time()
+        if self._waking is None or (self._waking.done() and now - self._woken_at >= WAKE_AGAIN):
+            self._waking = asyncio.create_task(self._wake())
+            self._woken_at = now
+        return await asyncio.shield(self._waking)  # one who leaves doesn't stop it for the others
+
+    async def _wake(self) -> bool:
+        """Needs no key, so none is sent."""
+        address = self._url.removesuffix("/mcp") + "/health"
+        try:
+            async with (
+                asyncio.timeout(WAKE_SECONDS),
+                httpx2.AsyncClient(timeout=WAKE_SECONDS) as http,
+                http.stream("GET", address) as reply,
+            ):
+                kind = str(reply.headers.get("content-type", ""))
+                # While it starts, the host may send a page of its own.
+                return reply.status_code == 200 and kind.startswith("application/json")
+        except (httpx2.HTTPError, TimeoutError):
+            return False
 
     async def call(self, tool: str, arguments: dict[str, object]) -> str:
         """The text of the result. Raises ToolUnavailable, or ToolFailed if the hub says no."""

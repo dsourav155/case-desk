@@ -8,7 +8,7 @@ from casedesk.core.envelope import Envelope, success
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import for_workspace
 from casedesk.db.workspaces import Workspace, list_workspaces
-from casedesk.http.access import Access, Allow
+from casedesk.http.access import Access, Allow, as_it_works
 from casedesk.http.auth import CurrentUser
 from casedesk.http.describe import IN_WORKSPACE, SIGNED_IN, errors
 from casedesk.http.request import RequestId
@@ -17,6 +17,10 @@ router = APIRouter(prefix="/v1/workspaces", tags=["workspaces"])
 
 
 type Days = Annotated[int, Field(strict=True, ge=1, le=3650)]
+
+
+class LiveView(BaseModel):
+    is_awake: bool
 
 
 class SettingsChange(BaseModel):
@@ -41,7 +45,7 @@ async def list_mine(
     """The workspaces I'm a member of, and the sample."""
     async with request.app.state.pool.connection() as connection:
         found = await list_workspaces(connection, user.id, is_visitor=user.is_visitor)
-    return success(found, request_id)
+    return success([as_it_works(request, workspace) for workspace in found], request_id)
 
 
 @router.get("/{workspace_id}", summary="Get a workspace", responses=errors(*IN_WORKSPACE))
@@ -50,6 +54,22 @@ async def get_one(
 ) -> Envelope[Workspace]:
     """One workspace, and my role in it."""
     return success(access.workspace, request_id)
+
+
+@router.get(
+    "/{workspace_id}/live",
+    summary="Can live items be read right now?",
+    responses=errors(*IN_WORKSPACE),
+)
+async def live(
+    request: Request, access: Annotated[Access, Depends(Allow("ask"))], request_id: RequestId
+) -> Envelope[LiveView]:
+    """Asking also wakes the integration hub, which takes about a minute. Ask again until then.
+
+    Always false in a workspace without live items.
+    """
+    is_awake = access.workspace.hub_enabled and await request.app.state.hub.is_awake()
+    return success(LiveView(is_awake=is_awake), request_id)
 
 
 @router.patch(

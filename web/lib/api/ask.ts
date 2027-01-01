@@ -1,7 +1,7 @@
 import { API_URL } from "@/lib/api-url";
 import { type Problem, problemOf } from "@/lib/problem";
 import { getToken } from "@/lib/session";
-import type { AnswerEvent, ErrorEvent } from "./generated";
+import type { AnswerEvent, ErrorEvent, Mode } from "./generated";
 
 export type AskEvent =
 	Exclude<AnswerEvent, ErrorEvent> | { event: "error"; data: Problem };
@@ -19,6 +19,7 @@ export async function* ask(
 	workspace: string,
 	question: string,
 	signal: AbortSignal,
+	mode: Mode = "documents",
 ): AsyncGenerator<AskEvent> {
 	const connection = new AbortController();
 	const hangUp = () => connection.abort();
@@ -38,7 +39,10 @@ export async function* ask(
 					"Content-Type": "application/json",
 					...(token && { Authorization: `Bearer ${token}` }),
 				},
-				body: JSON.stringify({ question }),
+				body: JSON.stringify({
+					question,
+					...(mode !== "documents" && { mode }),
+				}),
 				signal: connection.signal,
 			},
 		);

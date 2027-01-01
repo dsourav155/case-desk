@@ -82,6 +82,7 @@ export async function startPlace(name: string) {
 				VALUES ('${SAMPLE}', 'Sample case', true), ('${PRIVATE}', 'Private case', false)`,
 		);
 		const apiPort = await freePort();
+		const hubPort = await freePort();
 		const place: Place = {
 			address: `http://127.0.0.1:${await freePort()}`,
 			api: `http://127.0.0.1:${apiPort}`,
@@ -128,12 +129,25 @@ export async function startPlace(name: string) {
 						DATABASE_URL: database("api"),
 						CASE_ENV: "test",
 						CASE_WEB_ORIGIN: place.address,
+						CASE_HUB_URL: `http://127.0.0.1:${hubPort}/mcp`,
+						CASE_HUB_KEY: "hub-key",
 					},
 					stdio: "ignore",
 				},
 			),
 		);
-		await Promise.all([answers(place.address), answers(`${place.api}/ready`)]);
+		running.push(
+			spawn(
+				join(api, ".venv/bin/python"),
+				["-m", "tests.hub_server", `${hubPort}`],
+				{ cwd: api, stdio: "ignore" },
+			),
+		);
+		await Promise.all([
+			answers(place.address),
+			answers(`${place.api}/ready`),
+			answers(`http://127.0.0.1:${hubPort}/health`),
+		]);
 		return { place, stop };
 	} catch (error) {
 		await stop();

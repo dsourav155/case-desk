@@ -1,18 +1,25 @@
 "use client";
 
 import { Button } from "@openuidev/react-ui/Button";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Steps } from "@/components/assistant";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
 import { ProblemNote } from "@/components/problem-note";
 import { isWide, SourcePanel } from "@/components/source-panel";
-import type { Answer } from "@/lib/answer";
-import type { CitationView } from "@/lib/api";
+import { inWords, When } from "@/components/when";
+import { type Answer, type Source, sourcesOf } from "@/lib/answer";
 import { letterOf } from "@/lib/letters";
+import { missedLive, sawLive } from "@/lib/live";
 
 const STAGES = {
 	searching: "Searching the documents…",
 	reading: "Reading the passages…",
 	writing: "Writing, and checking every quote…",
+};
+const ASSISTANT_STAGES = {
+	...STAGES,
+	searching: "Looking things up…",
+	reading: "Reading what was found…",
 };
 
 export function AnswerCard({
@@ -26,7 +33,7 @@ export function AnswerCard({
 	onRetry: () => void;
 	onSearch: () => void;
 }) {
-	const { question, stage, sentences, done, problem } = answer;
+	const { question, mode, stage, steps, sentences, done, problem } = answer;
 	const [source, setSource] = useState<{
 		index: number;
 		quiet: boolean;
@@ -34,7 +41,9 @@ export function AnswerCard({
 	}>();
 	const unfinished = problem !== undefined || done?.status === "incomplete";
 	const running = !done && !problem;
-	const citations = sentences.flatMap((it) => it.citations);
+	const citations = sentences.flatMap(sourcesOf);
+	const hasLive = citations.some((it) => "url" in it);
+	const noNews = !running && missedLive(steps);
 	const opened = source && citations[source.index];
 
 	// Where there is room, the first source of a whole answer opens by itself, unless another
@@ -73,8 +82,13 @@ export function AnswerCard({
 			>
 				{question}
 			</h2>
-			<div ref={chips} aria-live="polite" className="mt-auto">
-				{sentences.map(({ ordinal, text, citations }) => {
+			<div className="mt-auto">
+				{steps.length > 0 && <Steps steps={steps} />}
+			</div>
+			<div ref={chips} aria-live="polite">
+				{sentences.map((sentence) => {
+					const { ordinal, text } = sentence;
+					const citations = sourcesOf(sentence);
 					const first = count;
 					count += citations.length;
 					const chosen =
@@ -125,22 +139,35 @@ export function AnswerCard({
 					}
 				>
 					{unfinished
-						? sentences.length > 0 &&
-							"The sentences above were checked, but the answer isn't complete."
+						? sentences.length > 0
+							? "The sentences above were checked, but the answer isn't complete."
+							: done &&
+								"I couldn't look everywhere, so I can't say whether there is an answer."
 						: done
-							? ENDINGS[done.status]
-							: STAGES[stage]}
+							? ending(done.status, hasLive, sawLive(steps) && !noNews)
+							: (mode === "assistant" ? ASSISTANT_STAGES : STAGES)[stage]}
 					{done?.closest.length ? " These passages come closest." : ""}
 					{done?.cached && " This is a saved answer to the same question."}
 					{done?.degraded && ` ${BY_WORDS_ONLY}`}
 				</p>
+				{noNews && (
+					<p className="font-semibold text-sm">
+						Live news couldn't be reached
+						{hasLive
+							? " every time, so some may be missing."
+							: sentences.length > 0
+								? ", so this is from the documents only."
+								: "."}{" "}
+						It may have been asleep.
+					</p>
+				)}
 				{problem && <ProblemNote problem={problem} onRetry={onRetry} />}
 				{problem?.code === "BUDGET_EXCEEDED" && (
 					<Button variant="secondary" onClick={onSearch}>
 						Find pages instead
 					</Button>
 				)}
-				{unfinished && !problem && (
+				{(unfinished || noNews) && !problem && (
 					<Button variant="secondary" onClick={onRetry}>
 						Try again
 					</Button>
@@ -187,25 +214,43 @@ function Waiting() {
 	);
 }
 
-const ENDINGS = {
-	answered:
-		"Every quote was found word for word in the documents. Press a letter to see it on its page, and check that the sentence says the same.",
-	not_found:
-		"There is no answer in the documents, as far as I can tell. So I won't make one up.",
-	incomplete: "",
-};
+function ending(
+	status: "answered" | "not_found" | "incomplete",
+	hasLive: boolean,
+	lookedLive: boolean,
+) {
+	if (status === "not_found")
+		return `There is no answer in the documents${lookedLive ? " or the live news" : ""}, as far as I can tell. So I won't make one up.`;
+	return hasLive
+		? "Every quote was found word for word in its source. Press a letter to see it, and check that the sentence says the same."
+		: "Every quote was found word for word in the documents. Press a letter to see it on its page, and check that the sentence says the same.";
+}
 
 function Chip({
 	letter,
-	citation: { document_name, page },
+	citation,
 	current,
 	onOpen,
 }: {
 	letter: string;
-	citation: CitationView;
+	citation: Source;
 	current: boolean;
 	onOpen: () => void;
 }) {
+	let what: { name: string; kind: string; label: string; more: ReactNode };
+	if ("url" in citation) {
+		const { title, fetched_at } = citation;
+		what = {
+			name: title,
+			kind: "live news",
+			label: `live news, ${title}, read ${inWords(fetched_at)}`,
+			more: <When at={fetched_at} time />,
+		};
+	} else {
+		const { document_name: name, page } = citation;
+		const kind = `page ${page}`;
+		what = { name, kind, label: `${name}, ${kind}`, more: name };
+	}
 	// The button lies over the words, because they are in another order than its name.
 	return (
 		<div className="relative flex flex-col items-end text-right">
@@ -216,16 +261,19 @@ function Chip({
 				aria-hidden
 				className={`font-medium text-sm ${current ? "" : "underline"}`}
 			>
-				page {page}
+				{what.kind}
 			</span>
-			<span aria-hidden className="max-w-28 truncate text-xs">
-				{document_name}
+			<span
+				aria-hidden
+				className={`max-w-28 text-xs ${"url" in citation ? "" : "truncate"}`}
+			>
+				{what.more}
 			</span>
 			<button
 				type="button"
-				aria-label={`Source: ${document_name}, page ${page}`}
+				aria-label={`Source: ${what.label}`}
 				aria-current={current || undefined}
-				title={document_name}
+				title={what.name}
 				onClick={onOpen}
 				className="absolute -inset-2 cursor-pointer"
 			/>

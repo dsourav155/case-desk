@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import pg from "pg";
 import type { Place } from "../tests/built/place";
@@ -125,4 +126,21 @@ export async function upload(
 			return (await reply.json()).data.status;
 		})
 		.toBe("ready");
+}
+
+/** What the checker finds wrong, as "rule: element". Its rules are those of WCAG 2.2, A and AA. */
+export async function mistakes(page: Page, screen: string) {
+	const { violations } = await new AxeBuilder({ page })
+		.withTags([
+			"wcag2a",
+			"wcag2aa",
+			"wcag21a",
+			"wcag21aa",
+			"wcag22aa",
+			"best-practice",
+		])
+		.analyze();
+	return violations.flatMap(({ id, nodes }) =>
+		nodes.map((it) => `${screen} · ${id}: ${it.target}`),
+	);
 }

@@ -399,6 +399,25 @@ export type EnvelopeInviteView = {
 };
 
 /**
+ * Envelope[LiveView]
+ */
+export type EnvelopeLiveView = {
+    /**
+     * Ok
+     */
+    ok: true;
+    data: LiveView;
+    /**
+     * Error
+     */
+    error: null;
+    /**
+     * Request Id
+     */
+    request_id: string;
+};
+
+/**
  * Envelope[MemberView]
  */
 export type EnvelopeMemberView = {
@@ -667,6 +686,16 @@ export type LiveCitationView = {
      * Quote
      */
     quote: string;
+};
+
+/**
+ * LiveView
+ */
+export type LiveView = {
+    /**
+     * Is Awake
+     */
+    is_awake: boolean;
 };
 
 /**
@@ -1189,6 +1218,56 @@ export type WorkspacesChangeResponses = {
 };
 
 export type WorkspacesChangeResponse = WorkspacesChangeResponses[keyof WorkspacesChangeResponses];
+
+export type WorkspacesLiveData = {
+    body?: never;
+    path: {
+        /**
+         * Workspace Id
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/v1/workspaces/{workspace_id}/live';
+};
+
+export type WorkspacesLiveErrors = {
+    /**
+     * `UNAUTHENTICATED`
+     */
+    401: Failure;
+    /**
+     * `NOT_FOUND`
+     */
+    404: Failure;
+    /**
+     * `VALIDATION_ERROR`
+     */
+    422: Failure;
+    /**
+     * `RATE_LIMITED`
+     */
+    429: Failure;
+    /**
+     * `INTERNAL_ERROR`
+     */
+    500: Failure;
+    /**
+     * `UNAVAILABLE`
+     */
+    503: Failure;
+};
+
+export type WorkspacesLiveError = WorkspacesLiveErrors[keyof WorkspacesLiveErrors];
+
+export type WorkspacesLiveResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvelopeLiveView;
+};
+
+export type WorkspacesLiveResponse = WorkspacesLiveResponses[keyof WorkspacesLiveResponses];
 
 export type DocumentsListAllData = {
     body?: never;

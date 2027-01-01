@@ -18,6 +18,7 @@ import { useSlow, WAKING } from "@/components/slow";
 import { type Answer, asked, withEvent } from "@/lib/answer";
 import {
 	ask as askApi,
+	type Mode,
 	type SearchResults,
 	searchPassages,
 	type Workspace,
@@ -37,9 +38,12 @@ interface Desk {
 	setWorkspace: (workspace: Workspace) => void;
 	question: string;
 	setQuestion: (question: string) => void;
+	/** How the next question is looked up. */
+	mode: Mode;
+	setMode: (mode: Mode) => void;
 	shown: Shown | undefined;
 	search: (question: string) => Promise<void>;
-	ask: (question: string) => Promise<void>;
+	ask: (question: string, mode: Mode) => Promise<void>;
 	/** Clears the last answer, which may quote something that was just deleted. */
 	forget: () => void;
 }
@@ -67,6 +71,7 @@ export function WorkspaceFrame({
 		Workspace | { problem: Problem }
 	>();
 	const [question, setQuestion] = useState("");
+	const [mode, setMode] = useState<Mode>("documents");
 	const [shown, setShown] = useState<Shown>();
 	const running = useRef<AbortController>(undefined);
 
@@ -104,11 +109,11 @@ export function WorkspaceFrame({
 		);
 	}
 
-	async function ask(question: string) {
+	async function ask(question: string, mode: Mode) {
 		const signal = begin();
-		let answer = asked(question);
+		let answer = asked(question, mode);
 		setShown({ kind: "answer", answer });
-		for await (const event of askApi(id, question, signal)) {
+		for await (const event of askApi(id, question, signal, mode)) {
 			if (signal.aborted) return;
 			answer = withEvent(answer, event);
 			setShown({ kind: "answer", answer });
@@ -137,6 +142,8 @@ export function WorkspaceFrame({
 						setWorkspace,
 						question,
 						setQuestion,
+						mode,
+						setMode,
 						shown,
 						search,
 						ask,

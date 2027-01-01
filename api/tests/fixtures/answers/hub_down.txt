@@ -1,0 +1,21 @@
+event: status
+data: {"stage":"searching"}
+
+event: step
+data: {"number":1,"tool":"search_documents","outcome":"done","duration_ms":400}
+
+event: step
+data: {"number":2,"tool":"hub_search","outcome":"unavailable","duration_ms":400}
+
+event: status
+data: {"stage":"reading"}
+
+event: status
+data: {"stage":"writing"}
+
+event: sentence
+data: {"ordinal":1,"text":"The pressure fell to 9.","citations":[{"document_id":"01JZ0000000000000000000001","document_name":"Engine report","page":1,"start_offset":16,"end_offset":41,"quote":"oil pressure dropped to 9","original_url":null}],"live_citations":[]}
+
+event: done
+data: {"answer_id":"01JZ0000000000000000000003","status":"answered","closest":[],"degraded":false,"cached":false}
+

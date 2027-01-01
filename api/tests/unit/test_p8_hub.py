@@ -1,5 +1,6 @@
 """Reading live items from the hub, with everything that can go wrong on the way."""
 
+import asyncio
 import json
 import re
 import time
@@ -390,3 +391,63 @@ async def test_nothing_personal_is_sent(server: hub_server.Hub, live: LiveItems)
         "notifications/initialized",
         "tools/call",
     }
+
+
+# --- Waking it ---
+
+
+async def test_awake(server: hub_server.Hub) -> None:
+    assert await Hub(server.url, KEY).is_awake()
+    [headers] = server.woken
+    assert "authorization" not in headers  # this needs no key
+    assert server.requests == 0
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        (503, "application/json", b"{}"),
+        (302, "application/json", b"{}"),
+        (200, "text/html", b"<p>Starting</p>"),  # the host's own page while the hub starts
+    ],
+)
+async def test_not_awake_yet(server: hub_server.Hub, health: tuple[int, str, bytes]) -> None:
+    server.health = health
+    assert not await Hub(server.url, KEY).is_awake()
+
+
+async def test_waking_takes_longer_than_we_wait(
+    server: hub_server.Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hub_module, "WAKE_SECONDS", 0.1)
+    server.health_delay = 0.5
+    started = time.perf_counter()
+    assert not await Hub(server.url, KEY).is_awake()
+    assert time.perf_counter() - started < 0.4
+
+
+async def test_nobody_there_to_wake() -> None:
+    assert not await Hub("http://127.0.0.1:9/mcp", KEY).is_awake()
+
+
+async def test_many_people_wake_it_once(
+    server: hub_server.Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub = Hub(server.url, KEY)
+    server.health_delay = 0.05
+    assert await asyncio.gather(*(hub.is_awake() for _ in range(20))) == [True] * 20
+    assert len(server.woken) == 1
+    monkeypatch.setattr(hub_module, "WAKE_AGAIN", 0)
+    assert await hub.is_awake()
+    assert len(server.woken) == 2
+
+
+async def test_someone_who_leaves_does_not_stop_it_for_others(server: hub_server.Hub) -> None:
+    hub = Hub(server.url, KEY)
+    server.health_delay = 0.1
+    first = asyncio.create_task(hub.is_awake())
+    await asyncio.sleep(0.02)
+    second = asyncio.create_task(hub.is_awake())
+    await asyncio.sleep(0.02)
+    first.cancel()
+    assert await second

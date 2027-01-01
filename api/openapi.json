@@ -700,6 +700,198 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/live": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Can live items be read right now?",
+        "description": "Asking also wakes the integration hub, which takes about a minute. Ask again until then.\n\nAlways false in a workspace without live items.",
+        "operationId": "workspaces_live",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_LiveView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/documents": {
       "post": {
         "tags": [
@@ -5032,6 +5224,34 @@
         ],
         "title": "Envelope[InviteView]"
       },
+      "Envelope_LiveView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LiveView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[LiveView]"
+      },
       "Envelope_MemberView_": {
         "properties": {
           "ok": {
@@ -5433,6 +5653,19 @@
         ],
         "title": "LiveCitationView",
         "description": "A quote from an item that the integration hub gave, as it was at that time."
+      },
+      "LiveView": {
+        "properties": {
+          "is_awake": {
+            "type": "boolean",
+            "title": "Is Awake"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_awake"
+        ],
+        "title": "LiveView"
       },
       "MemberView": {
         "properties": {

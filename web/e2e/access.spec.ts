@@ -1,29 +1,11 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { api, expect, signInAsOwner, test, upload } from "./place";
+import { api, expect, mistakes, signInAsOwner, test, upload } from "./place";
 
 const say = (quote: string, sentence: string) =>
 	`SAY ${JSON.stringify({ c: [{ id: "S1", q: quote }], s: sentence })}`;
 const DOCUMENT = `The landing gear was fully down. The right engine was on fire.
 ${say("landing gear was fully down", "The gear was down.")}
 ${say("right engine was on fire", "The right engine burned.")}`;
-
-/** What the checker finds wrong, as "rule: element". Its rules are those of WCAG 2.2, A and AA. */
-async function mistakes(page: Page, screen: string) {
-	const { violations } = await new AxeBuilder({ page })
-		.withTags([
-			"wcag2a",
-			"wcag2aa",
-			"wcag21a",
-			"wcag21aa",
-			"wcag22aa",
-			"best-practice",
-		])
-		.analyze();
-	return violations.flatMap(({ id, nodes }) =>
-		nodes.map((it) => `${screen} · ${id}: ${it.target}`),
-	);
-}
 
 for (const [size, width] of [
 	["wide", 1280],

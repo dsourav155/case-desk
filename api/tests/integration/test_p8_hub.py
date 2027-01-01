@@ -1,8 +1,10 @@
 """Answers from live items, next to the documents."""
 
 import json
+import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Thread
 from typing import Any
 
@@ -296,6 +298,50 @@ def test_without_settings_there_is_no_hub(
     with TestClient(app) as client:
         client.headers["authorization"] = f"Bearer {SIGNER.token('ann')}"
         assert offered(client, place) == ["search_documents"]
+        # So nobody is promised live items.
+        [listed] = client.get("/v1/workspaces").json()["data"]
+        assert listed["hub_enabled"] is False
+        assert client.get(f"/v1/workspaces/{place}").json()["data"]["hub_enabled"] is False
+        assert client.get(f"/v1/workspaces/{place}/live").json()["data"] == {"is_awake": False}
+
+
+def test_waking_it(
+    client: TestClient, db: psycopg.Connection, place: str, hub: hub_server.Hub
+) -> None:
+    other = workspace(db, "01K0000000000000000000000B", hub_enabled=False)
+    assert client.get(f"/v1/workspaces/{other}/live").json()["data"] == {"is_awake": False}
+    assert hub.woken == []
+    assert client.get(f"/v1/workspaces/{place}/live").json()["data"] == {"is_awake": True}
+    assert len(hub.woken) == 1
+    assert client.get("/v1/workspaces").json()["data"][0]["hub_enabled"] is True
+
+
+SAVED = Path(__file__).parents[1] / "fixtures" / "answers"
+
+
+@pytest.mark.parametrize("name", ["assistant", "hub_down"])
+def test_the_saved_events_are_up_to_date(
+    client: TestClient,
+    place: str,
+    engine: str,
+    hub: hub_server.Hub,
+    db: psycopg.Connection,
+    name: str,
+) -> None:
+    """The web app's tests read these files, so both sides agree on what is sent."""
+    pressure = (ENGINE, "oil pressure dropped to 9", "The pressure fell to 9.")
+    recall = ("The supplier recalled 1,200", FACT, "Fittings must be replaced within 30 days.")
+    if name == "hub_down":
+        hub.status = 503
+        use(client, Writer([FIND, None], pressure))
+    else:
+        use(client, Writer([FIND, OPEN, None], pressure, recall))
+    text = ask(client, place).text.replace(engine, "01JZ0000000000000000000001")
+    for (saved,) in db.execute("SELECT id FROM app.answers"):
+        text = text.replace(saved, "01JZ0000000000000000000003")
+    text = re.sub(r'"duration_ms":\d+', '"duration_ms":400', text)
+    text = re.sub(r'"fetched_at":"[^"]+"', '"fetched_at":"2026-12-31T09:30:00Z"', text)
+    assert text == (SAVED / f"{name}.txt").read_text()
 
 
 def test_time_is_kept_as_it_was(client: TestClient, place: str, db: psycopg.Connection) -> None:

@@ -43,6 +43,15 @@ export default function PrivacyPage() {
 					</a>
 				</li>
 			</Part>
+			<Part title="What goes to the live news">
+				<li>
+					Only if the case has live news, and only when you use the assistant.
+					It then sends a few search words, which the AI takes from your
+					question, to another app of mine that collects public tech news. It
+					runs on Render.
+				</li>
+				<li>It never sends text from a document, or who is asking.</li>
+			</Part>
 			<Part title="When it is deleted">
 				<li>
 					A deleted document is gone from the app at once, together with every

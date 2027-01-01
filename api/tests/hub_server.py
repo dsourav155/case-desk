@@ -6,12 +6,13 @@ key can only have so many sessions open.
 
 import gzip
 import json
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from typing import Any
 from uuid import uuid4
 
@@ -48,6 +49,9 @@ class Hub:
         self.raw: bytes | None = None  # in place of the reply to a call
         self.is_packed = False
         self.drip = 0.0  # seconds between single bytes
+        self.health = (200, "application/json; charset=utf-8", b'{"ok":true}')
+        self.health_delay = 0.0
+        self.woken: list[dict[str, str]] = []  # the headers of each time someone asked
 
     def result(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         text = self.items.get(arguments.get("id", ""), self.replies[tool])
@@ -82,7 +86,14 @@ def _handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
             return True
 
         def do_GET(self) -> None:
-            self.reply(405)
+            if self.path != "/health":
+                self.reply(405)
+                return
+            hub.woken.append({name.lower(): value for name, value in self.headers.items()})
+            time.sleep(hub.health_delay)
+            status, kind, body = hub.health
+            headers = {"content-type": kind, "location": "https://elsewhere.example/"}
+            self.reply(status, body, **headers)
 
         def do_DELETE(self) -> None:
             if self.refused():
@@ -143,9 +154,9 @@ def _handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
 
 
 @contextmanager
-def running() -> Iterator[Hub]:
+def running(port: int = 0) -> Iterator[Hub]:
     hub = Hub()
-    with ThreadingHTTPServer(("127.0.0.1", 0), _handler(hub)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", port), _handler(hub)) as server:
         server.daemon_threads = True
         hub.url = f"http://127.0.0.1:{server.server_port}/mcp"
         Thread(target=server.serve_forever, args=(0.01,)).start()
@@ -153,3 +164,8 @@ def running() -> Iterator[Hub]:
             yield hub
         finally:
             server.shutdown()
+
+
+if __name__ == "__main__":  # for the web app's browser tests
+    with running(int(sys.argv[1])):
+        Event().wait()

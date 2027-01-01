@@ -86,7 +86,7 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         assert ("FORBIDDEN" in documented) == (refused or joins), route.path
         assert ("NOT_FOUND" in documented) == (bool(actions) or joins), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 21
+    assert seen == len(OPERATIONS) == 22
 
 
 def test_names_for_generated_clients() -> None:
@@ -99,6 +99,7 @@ def test_names_for_generated_clients() -> None:
         "workspaces_list_mine",
         "workspaces_get_one",
         "workspaces_change",
+        "workspaces_live",
         "documents_upload",
         "documents_list_all",
         "documents_get_one",

@@ -5,5 +5,8 @@ export const SAMPLE_QUESTIONS = [
 	"Why did the helicopter crash?",
 ];
 
+/** Only for the assistant, where it has live news. It is never ready, because news changes. */
+export const LIVE_QUESTION = "What is new in PostgreSQL?";
+
 /** The one in samples/no-answer.json. It is there to show that nothing is made up. */
 export const NO_ANSWER = "What was the pilot's favorite food?";

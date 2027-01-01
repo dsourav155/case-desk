@@ -27,6 +27,7 @@ ROUTES: dict[tuple[str, str], Action | None | str] = {
     ("GET", "/ready"): "open",
     ("GET", "/v1/workspaces"): None,
     ("GET", "/v1/workspaces/{workspace_id}"): "view",
+    ("GET", "/v1/workspaces/{workspace_id}/live"): "ask",
     ("POST", "/v1/workspaces/{workspace_id}/search"): "search",
     ("POST", "/v1/workspaces/{workspace_id}/answers"): "ask",
     ("GET", "/v1/workspaces/{workspace_id}/answers"): "own_answers",

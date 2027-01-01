@@ -4,20 +4,34 @@ import { Button } from "@openuidev/react-ui/Button";
 import Link from "next/link";
 import { type FormEvent, useRef, useState } from "react";
 import { AnswerCard } from "@/components/answer-card";
+import { AssistantSwitch } from "@/components/assistant";
 import { BY_WORDS_ONLY, Passages } from "@/components/passages";
 import { ProblemNote } from "@/components/problem-note";
 import { useDesk } from "@/components/workspace-frame";
-import type { SearchResults } from "@/lib/api";
+import type { Mode, SearchResults } from "@/lib/api";
 import { documentsPath } from "@/lib/links";
-import { NO_ANSWER, SAMPLE_QUESTIONS } from "@/lib/sample-questions";
+import { missedLive, useLive } from "@/lib/live";
+import {
+	LIVE_QUESTION,
+	NO_ANSWER,
+	SAMPLE_QUESTIONS,
+} from "@/lib/sample-questions";
 
 /** One box for both: asking gives an answer, searching gives the passages themselves. */
 export function Search() {
-	const { workspace, question, setQuestion, shown, search, ask } = useDesk();
+	const desk = useDesk();
+	const { workspace, question, setQuestion, mode, setMode, shown } = desk;
+	const { search, ask } = desk;
+	const hasLive = workspace.hub_enabled;
+	const live = useLive(
+		workspace.id,
+		hasLive,
+		shown?.kind === "answer" && missedLive(shown.answer.steps),
+	);
 	const [empty, setEmpty] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
 
-	function go(what: typeof ask) {
+	function go(what: (question: string) => void) {
 		const typed = question.trim();
 		if (typed) what(typed);
 		else {
@@ -27,15 +41,16 @@ export function Search() {
 	}
 
 	/** For a question that isn't typed: a ready one, or the one these pages were found for. */
-	function askThis(chosen: string) {
+	function askThis(chosen: string, mode: Mode) {
+		setMode(mode);
 		setQuestion(chosen);
 		setEmpty(false);
-		ask(chosen);
+		ask(chosen, mode);
 	}
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
-		go(ask);
+		go((typed) => ask(typed, mode));
 	}
 
 	return (
@@ -67,7 +82,7 @@ export function Search() {
 							595 pages, so you don't have to read them. Pick a question, or
 							type your own.
 						</p>
-						<ReadyQuestions onAsk={askThis} />
+						<ReadyQuestions onAsk={askThis} hasLive={hasLive} />
 					</>
 				)}
 				{shown?.kind === "searching" && (
@@ -87,7 +102,7 @@ export function Search() {
 					<Results
 						workspace={workspace.id}
 						question={shown.question}
-						onAsk={() => askThis(shown.question)}
+						onAsk={() => askThis(shown.question, mode)}
 						{...shown.results}
 					/>
 				)}
@@ -95,14 +110,18 @@ export function Search() {
 					<AnswerCard
 						workspace={workspace.id}
 						answer={shown.answer}
-						onRetry={() => ask(shown.answer.question)}
+						onRetry={() => ask(shown.answer.question, shown.answer.mode)}
 						onSearch={() => search(shown.answer.question)}
 					/>
 				)}
 				{shown?.kind === "answer" &&
 					(shown.answer.done || shown.answer.problem) &&
 					workspace.is_sample && (
-						<ReadyQuestions onAsk={askThis} except={shown.answer.question} />
+						<ReadyQuestions
+							onAsk={askThis}
+							hasLive={hasLive}
+							except={shown.answer.question}
+						/>
 					)}
 			</div>
 			<form
@@ -140,44 +159,64 @@ export function Search() {
 				>
 					Ask
 				</button>
-				<p className="rule-t w-full px-5 py-2 text-sm">
-					Ask gives you a short answer with proof. Rather read it yourself?{" "}
-					<button
-						type="button"
-						onClick={() => go(search)}
-						className="cursor-pointer py-1 font-semibold underline"
-					>
-						Find pages
-					</button>
-				</p>
+				<div className="rule-t flex w-full flex-wrap justify-between gap-x-10 gap-y-1 px-5 py-2 text-sm">
+					<AssistantSwitch
+						on={mode === "assistant"}
+						onChange={(on) => setMode(on ? "assistant" : "documents")}
+						hasLive={hasLive}
+						live={live}
+					/>
+					<p>
+						Ask gives you a short answer with proof. Rather read it yourself?{" "}
+						<button
+							type="button"
+							onClick={() => go(search)}
+							className="cursor-pointer py-1 font-semibold underline"
+						>
+							Find pages
+						</button>
+					</p>
+				</div>
 			</form>
 		</div>
 	);
 }
 
-/** Questions with an answer that is ready, and one that has none. */
+/** Questions with an answer that is ready, one that has none, and one for the assistant. */
 function ReadyQuestions({
 	onAsk,
+	hasLive,
 	except,
 }: {
-	onAsk: (question: string) => void;
+	onAsk: (question: string, mode: Mode) => void;
+	hasLive: boolean;
 	except?: string;
 }) {
 	return (
 		<ul aria-label="Questions to try">
-			{[...SAMPLE_QUESTIONS, NO_ANSWER]
+			{[...SAMPLE_QUESTIONS, NO_ANSWER, ...(hasLive ? [LIVE_QUESTION] : [])]
 				.filter((question) => question !== except)
 				.map((question) => (
 					<li key={question} className="rule-t">
 						<button
 							type="button"
 							className="cell w-full cursor-pointer flex-wrap justify-between gap-x-5 py-3 text-left text-lg leading-snug"
-							onClick={() => onAsk(question)}
+							onClick={() =>
+								onAsk(
+									question,
+									question === LIVE_QUESTION ? "assistant" : "documents",
+								)
+							}
 						>
 							{question}
 							{question === NO_ANSWER && (
 								<span className="font-normal text-sm">
 									Not in the reports. See what it says.
+								</span>
+							)}
+							{question === LIVE_QUESTION && (
+								<span className="font-normal text-sm">
+									Not in the reports. The assistant looks in live news.
 								</span>
 							)}
 						</button>

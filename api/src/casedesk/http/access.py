@@ -1,6 +1,6 @@
 """Who may do what in a workspace: one table and one function. Anything not listed is refused."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from fastapi import Request
@@ -55,6 +55,12 @@ async def authorize(
     raise AppError("FORBIDDEN" if workspace else "NOT_FOUND")
 
 
+def as_it_works(request: Request, workspace: Workspace) -> Workspace:
+    """Live items may be switched on for a workspace, but only work if the app has a hub."""
+    has_hub = request.app.state.hub is not None
+    return replace(workspace, hub_enabled=workspace.hub_enabled and has_hub)
+
+
 @dataclass(frozen=True)
 class Access:
     user: User
@@ -74,6 +80,7 @@ class Allow:
         self, request: Request, workspace_id: str, user: CurrentUser, request_id: RequestId
     ) -> Access:
         async with request.app.state.pool.connection() as connection:
-            workspace = await authorize(connection, user, workspace_id, self.action, request_id)
+            found = await authorize(connection, user, workspace_id, self.action, request_id)
+        workspace = as_it_works(request, found)
         request.state.workspace_id = workspace.id  # for the log
         return Access(user, workspace)
