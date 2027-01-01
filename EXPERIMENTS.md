@@ -292,3 +292,4 @@ happened, and why the two differ. The prediction is written before the run.
 - **What this shows:** hostile text can't make the app act, but it can spoil an answer, or add a false claim to it.
 - **What this does not show:** a success rate. It is one model, one wording for each attack, and one run. Someone who keeps trying would do better. That is why the tests in `make attack` don't rely on the model at all: theirs obeys every order.
 - **Decision:** no change to the app now. Both weaknesses go into its list of known limits.
+- **Since then:** the instruction for the assistant's first choice was rewritten, because it often didn't look in the live source. That choice is made before any live item is read, and the later ones are as they were. This test was not run again, so its numbers belong to the version before.

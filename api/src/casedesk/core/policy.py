@@ -79,6 +79,12 @@ class Policy:
         """The allowed tools, as the model is told about them."""
         return [_described(name, RULES[name]) for name in self.names]
 
+    @property
+    def offered_first(self) -> list[dict[str, object]]:
+        """For the first choice. The documents were just searched, and nothing outside is known."""
+        names = [name for name in self.names if name in (HUB_SEARCH, HUB_CHANGES)] or self.names
+        return [_described(name, RULES[name]) for name in names]
+
     def tools(self, runs: Mapping[str, Run]) -> dict[str, Tool]:
         """Only what is allowed, whatever else is given. Each checks its arguments first."""
         tools = {name: Tool(RULES[name].arguments, runs[name]) for name in self.names}

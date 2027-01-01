@@ -62,6 +62,14 @@ def test_the_mode_and_the_workspace_decide(mode: Any, hub: bool, names: list[str
     assert [tool["function"]["name"] for tool in offered] == names
 
 
+def test_the_first_look_outside_is_a_part_of_what_is_allowed() -> None:
+    told: list[Any] = Policy("assistant", hub=True).offered_first
+    assert [tool["function"]["name"] for tool in told] == ["hub_search", "hub_recent_changes"]
+    for mode, hub in (("documents", True), ("documents", False), ("assistant", False)):
+        policy = Policy(mode, hub=hub)  # type: ignore[arg-type]
+        assert policy.offered_first == policy.offered
+
+
 def test_no_tool_is_known_that_changes_anything() -> None:
     assert sorted(RULES) == sorted([SEARCH, *HUB])
 

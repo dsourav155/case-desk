@@ -18,6 +18,7 @@ from casedesk.core.policy import RULES
 from casedesk.http.app import create_app
 from casedesk.llm.client import ToolCall
 from casedesk.llm.fake import NOTHING_FOUND, FakeModel, Obey, Reply, cited
+from casedesk.llm.prompts import LIVE_PART, NEXT_LIVE_STEP
 from tests import hub_server
 from tests.hub_server import KEY, wrapped
 from tests.integration.test_p8_assistant import ENGINE, add, ask, data, outcomes, quoting, seen
@@ -173,6 +174,16 @@ def test_what_the_chooser_is_told(
     assert f'<item id="{RECALL}" title="Oil line fitting recall">' in told[2]
 
 
+def test_the_first_choice_is_only_whether_to_look_outside(
+    client: TestClient, place: str, hub: hub_server.Hub
+) -> None:
+    """Asked about everything at once, a real model often didn't look at all."""
+    model = use(client, FakeModel([FIND, OPEN, None, Reply(NOTHING_FOUND)]))
+    ask(client, place)
+    systems = [model.sent[n][0].content for n in range(3)]
+    assert systems == [LIVE_PART, NEXT_LIVE_STEP, NEXT_LIVE_STEP]
+
+
 def test_it_is_told_what_was_tried_and_what_day_it_is(
     client: TestClient, place: str, engine: str, hub: hub_server.Hub
 ) -> None:
@@ -256,27 +267,27 @@ def test_an_unexpected_reply_fails_only_its_step(
 # --- Who may use it ---
 
 
-def offered(client: TestClient, place: str) -> list[str]:
-    """The tools that the model was given."""
-    names: list[str] = []
+def offered(client: TestClient, place: str) -> list[list[str]]:
+    """The tools that the model was given, for each of its two choices."""
+    names: list[list[str]] = []
 
     class Noting(FakeModel):
         async def choose_tool(self, messages: Any, tools: Any) -> Any:
-            names.extend(tool["function"]["name"] for tool in tools)
+            names.append([tool["function"]["name"] for tool in tools])
             return await super().choose_tool(messages, tools)
 
     use(client, Noting([FIND, None, Reply(NOTHING_FOUND)]))
     ask(client, place)
-    return names[: len(set(names))]
+    return names
 
 
 def test_only_a_workspace_that_has_it_switched_on(
     client: TestClient, db: psycopg.Connection, place: str, hub: hub_server.Hub
 ) -> None:
     other = workspace(db, "01K0000000000000000000000B", hub_enabled=False)
-    assert offered(client, other) == ["search_documents"]
+    assert offered(client, other) == [["search_documents"]] * 2
     assert hub.requests == 0
-    assert offered(client, place) == list(RULES)
+    assert offered(client, place) == [["hub_search", "hub_recent_changes"], list(RULES)]
     assert hub.calls
     for id, expected in ((place, True), (other, False)):
         found = client.get(f"/v1/workspaces/{id}").json()["data"]
@@ -297,7 +308,7 @@ def test_without_settings_there_is_no_hub(
     app = create_app(load_settings({"DATABASE_URL": address("api"), "CASE_JWKS_URL": keys_url}))
     with TestClient(app) as client:
         client.headers["authorization"] = f"Bearer {SIGNER.token('ann')}"
-        assert offered(client, place) == ["search_documents"]
+        assert offered(client, place) == [["search_documents"]] * 2
         # So nobody is promised live items.
         [listed] = client.get("/v1/workspaces").json()["data"]
         assert listed["hub_enabled"] is False

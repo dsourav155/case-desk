@@ -78,6 +78,7 @@ class Assistant:
     async def _choose(self, steps: Sequence[Step]) -> ToolCall | None:
         searches = [(query, len(results)) for query, results in self._searches]
         failed = steps[-1].outcome != "done"
+        is_first = len(steps) == 1
         if self._policy.shows_documents:
             passages = as_evidence(self.found)
             self.shown_documents |= {source.document_id for source in passages.values()}
@@ -91,9 +92,11 @@ class Assistant:
                 live.best if live else [],
                 [(change.id, change.title) for change in live.changes] if live else [],
                 failed=failed,
+                is_first=is_first,
                 is_down=live is not None and live.is_down,
             )
-        call, _ = await self._model.choose_tool(messages, self._policy.offered)
+        tools = self._policy.offered_first if is_first else self._policy.offered
+        call, _ = await self._model.choose_tool(messages, tools)
         return call
 
 
