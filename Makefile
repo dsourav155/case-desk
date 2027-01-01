@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test attack attack-model live check audit eval eval-answers api web client setup-web check-web e2e audit-web openapi tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test attack attack-model live check check-image audit eval eval-answers api web client setup-web check-web e2e audit-web openapi tokens db-up db-down migrate
 UV := uv --directory api
 WEB := pnpm --dir web
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
@@ -59,6 +59,9 @@ live: ## Is the real hub usable and safe with our key? (needs CASE_HUB_URL and C
 
 check: ## Everything that must pass before a commit (needs make db-up)
 	@./scripts/check.sh
+
+check-image: ## Build the image for the live server, start it on an empty database and check it (needs make db-up)
+	@./scripts/check-image.sh
 
 setup-web: ## Install the web app's exact locked dependencies
 	$(WEB) install --frozen-lockfile

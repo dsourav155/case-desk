@@ -1,0 +1,9 @@
+# Only what is named here gets into the image, so a new file with secrets can't slip in.
+*
+!pyproject.toml
+!uv.lock
+!src
+!migrations
+!start.sh
+**/__pycache__
+**/.*

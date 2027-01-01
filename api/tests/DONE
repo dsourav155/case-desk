@@ -63,3 +63,4 @@ tests/integration/test_p8_assistant.py
 tests/attack/test_p8_attack.py
 tests/integration/test_p9_budget.py
 tests/integration/test_p9_usage.py
+tests/integration/test_p10_migrate.py

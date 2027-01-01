@@ -51,7 +51,7 @@ jobs:
         run: make db-up
 
       - name: Shell scripts
-        run: shellcheck scripts/*.sh .githooks/*
+        run: shellcheck scripts/*.sh api/*.sh .githooks/*
 
       - name: Lint, types and finished tests
         run: make check
@@ -61,6 +61,22 @@ jobs:
 
       - name: Known vulnerabilities, and secrets in the history
         run: make audit
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the database
+        run: make db-up
+
+      - name: Build the image for the live server and check it
+        run: make check-image
 
   web:
     runs-on: ubuntu-24.04
