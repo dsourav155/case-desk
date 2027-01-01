@@ -64,3 +64,4 @@ tests/attack/test_p8_attack.py
 tests/integration/test_p9_budget.py
 tests/integration/test_p9_usage.py
 tests/integration/test_p10_migrate.py
+tests/integration/test_p10_live_db.py

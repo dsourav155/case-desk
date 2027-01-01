@@ -316,6 +316,27 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
         return True
 
 
+def set_up_live(file: Path, api: Path) -> bool:
+    """Asks for the address the first time. Later it only checks."""
+    from getpass import getpass
+
+    from casedesk import live_db
+
+    if not file.exists():
+        owner = getpass("The database address from the host (it stays hidden): ").strip()
+        try:
+            live_db.set_up(owner, file, api)
+        except ValueError as error:
+            raise Problem(str(error)) from None
+        print(f"ok      tables and passwords made, addresses saved in {file}")
+    wrong = live_db.check(live_db.Addresses.read(file))
+    for problem in wrong:
+        print(f"FAILED  {problem}", file=sys.stderr)
+    if not wrong:
+        print("ok      both services can sign in, and each reaches only its own tables")
+    return not wrong
+
+
 def serve(settings: Settings, host: str, port: int) -> None:
     import uvicorn
 
@@ -386,6 +407,9 @@ def main() -> None:
     web = commands.add_parser("serve", help="run the API")
     web.add_argument("--host", default="127.0.0.1")
     web.add_argument("--port", type=int, default=8000)
+    live_db = commands.add_parser("live-db", help="set up the live database, or check it")
+    live_db.add_argument("file", type=Path, help="where its addresses are kept")
+    live_db.add_argument("--api", type=Path, default=Path("api"), help="the folder of migrations")
     commands.add_parser("openapi", help="print the API description")
     args = parser.parse_args()
 
@@ -403,6 +427,8 @@ def main() -> None:
 
             print(description(), end="")
             return
+        if args.command == "live-db":
+            sys.exit(0 if set_up_live(args.file, args.api) else 1)
         settings = load_settings(os.environ)
         if args.command == "serve":
             serve(settings, args.host, args.port)

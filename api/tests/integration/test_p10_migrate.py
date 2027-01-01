@@ -3,15 +3,11 @@
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
 
 import psycopg
-import pytest
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
 from casedesk.http.app import SCHEMA
-from tests.conftest import ADMIN_URL, API
+from tests.conftest import API
 
 
 def start_upgrade(url: str) -> subprocess.Popen[str]:
@@ -32,20 +28,6 @@ def finish(upgrade: subprocess.Popen[str]) -> None:
 def version(url: str) -> list[tuple[str]]:
     with psycopg.connect(url) as db:
         return db.execute("SELECT version_num FROM alembic_version").fetchall()
-
-
-@pytest.fixture
-def empty() -> Iterator[str]:
-    """The address of a database without any tables."""
-    name = f"casedesk_test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}_empty"
-    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
-    with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
-        # The migrations also change roles, which all databases share.
-        admin.execute("SELECT pg_advisory_lock(hashtext('casedesk_template'))")
-        admin.execute(drop)
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-        yield make_conninfo(ADMIN_URL, dbname=name)
-        admin.execute(drop)
 
 
 def test_two_servers_may_start_at_once(empty: str) -> None:

@@ -1,13 +1,17 @@
 """Connections to the test database, and a check that every error reply is described."""
 
 import json
+import os
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import psycopg
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from casedesk.http import app as web
+from tests.conftest import ADMIN_URL
 
 type Connect = Callable[[str], psycopg.Connection]
 
@@ -24,6 +28,20 @@ def connect(address: Callable[[str], str]) -> Iterator[Connect]:
     yield _connect
     for connection in opened:
         connection.close()
+
+
+@pytest.fixture
+def empty() -> Iterator[str]:
+    """The address of a database without any tables."""
+    name = f"casedesk_test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}_empty"
+    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+    with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
+        # The migrations also change roles, which all databases share.
+        admin.execute("SELECT pg_advisory_lock(hashtext('casedesk_template'))")
+        admin.execute(drop)
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        yield make_conninfo(ADMIN_URL, dbname=name)
+        admin.execute(drop)
 
 
 @pytest.fixture(scope="session")
