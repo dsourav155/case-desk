@@ -436,27 +436,25 @@ class Repo:
             return True
 
     async def search_by_meaning(self, vector: Sequence[float], limit: int) -> list[Passage]:
-        """The passages closest to the vector, nearest first. Only from ready documents."""
-        async with (
-            self._connection.transaction(),
-            self._connection.cursor(row_factory=class_row(Passage)) as cursor,
-        ):
-            # The vector index covers all workspaces and the filter runs after it. Without the
-            # first setting, others' passages could use up the index's results and leave few here.
+        """The passages closest to the vector, nearest first. Only from ready documents.
+
+        Every passage of the workspace is compared, so none is missed. The vector index would be
+        faster for huge workspaces, but it covers all of them together and can lose passages,
+        above all when many are identical.
+        """
+        async with self._connection.cursor(row_factory=class_row(Passage)) as cursor:
+            # MATERIALIZED keeps Postgres from using that index. Never prepared: a stored plan
+            # would be the same for small and huge workspaces.
             await cursor.execute(
-                "SELECT set_config('hnsw.iterative_scan', 'strict_order', true),"
-                " set_config('hnsw.ef_search', '100', true)"
-            )
-            # Never prepared: a stored plan would be the same for small and huge workspaces.
-            await cursor.execute(
-                "SELECT id, document_id, page, start_offset, end_offset, text FROM ("
-                "  SELECT p.*, p.embedding <=> %(vector)s::vector AS distance"
+                "WITH searchable AS MATERIALIZED ("
+                "  SELECT p.id, p.document_id, p.page, p.start_offset, p.end_offset, p.text,"
+                "   p.embedding <=> %(vector)s::vector AS distance"
                 "  FROM app.passages p"
                 "  JOIN app.current_documents d ON d.workspace_id = p.workspace_id AND d.id = p.document_id"
                 "  WHERE p.workspace_id = %(workspace)s AND d.status = 'ready'"
                 "  AND p.embedding IS NOT NULL"
-                "  ORDER BY distance LIMIT %(limit)s"
-                ") nearest ORDER BY distance, id",
+                ") SELECT id, document_id, page, start_offset, end_offset, text FROM searchable"
+                " ORDER BY distance, id LIMIT %(limit)s",
                 {"vector": str(list(vector)), "workspace": self._workspace_id, "limit": limit},
                 prepare=False,
             )

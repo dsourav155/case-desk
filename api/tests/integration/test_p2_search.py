@@ -102,15 +102,28 @@ async def index_scans(db: psycopg.AsyncConnection) -> int:
     return int(row[0])
 
 
+async def avoid_sorting(db: psycopg.AsyncConnection) -> None:
+    """On so little data Postgres sorts anyway. This makes it prefer the vector index, if it may."""
+    await db.execute("SET LOCAL enable_sort = off")
+    await db.execute("SET LOCAL enable_seqscan = off")
+    await db.execute("SET LOCAL enable_bitmapscan = off")
+
+
 async def test_small_workspace_beside_a_huge_one(db: psycopg.AsyncConnection) -> None:
     """The vector index knows nothing of workspaces: here its first 900 hits are all b's."""
     await add(db, "b", *(at(0.0005 * n) for n in range(900)), workspace="big")
     await add(db, "s", *(at(1 + 0.01 * n) for n in range(60)), workspace="small")
-    # On so little data Postgres would rather sort, so sorting is made unattractive.
-    await db.execute("SET LOCAL enable_sort = off")
-    await db.execute("SET LOCAL enable_seqscan = off")
-    await db.execute("SET LOCAL enable_bitmapscan = off")
+    await avoid_sorting(db)
     before = await index_scans(db)
     assert await search(db, "small") == [f"s{n}" for n in range(50)]
-    assert await index_scans(db) == before + 1
-    assert set(await search(db, "big")) <= {f"b{n}" for n in range(900)}
+    assert await search(db, "big") == [f"b{n}" for n in range(50)]
+    assert await index_scans(db) == before  # every passage was compared, so none can be missed
+
+
+async def test_many_identical_passages_hide_no_others(db: psycopg.AsyncConnection) -> None:
+    """As when several workspaces hold the same file. The vector index loses others among them."""
+    for n in range(6):
+        await add(db, f"copy{n}", *(at(n / 10) for _ in range(40)), workspace="other")
+    await add(db, "d", at(1.5), at(0.1), at(3), at(0.5))
+    await avoid_sorting(db)
+    assert await search(db) == ["d1", "d3", "d0", "d2"]
