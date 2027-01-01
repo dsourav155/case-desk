@@ -267,7 +267,10 @@ async def answer(
     )
     try:
         async with pool.connection() as connection:
-            saved = await for_workspace(connection, workspace_id).save_answer(new)
+            repo = for_workspace(connection, workspace_id)
+            if tally.first_ms is not None:
+                await repo.note_first_sentence(request_id, tally.first_ms)
+            saved = await repo.save_answer(new)
     except psycopg.OperationalError:  # the reader has the whole answer, so it isn't a failure
         log.warning("answer_not_saved", exc_info=True, extra={"request_id": request_id})
         saved = False

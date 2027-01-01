@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from casedesk.answer.service import Asker, Finished, Quote, Shown, answer
 from casedesk.core.ids import new_id
 from casedesk.db.search import Pool
+from casedesk.db.usage import count_for
 from casedesk.evals.gold import BadGoldFile, Question, read_gold
 from casedesk.evals.label import Source
 from casedesk.llm.client import (
@@ -131,7 +132,8 @@ class Recorder:
 async def ask(
     pool: Pool, embedder: Embedder, model: ChatModel, workspace_id: str, asked: Asked
 ) -> Kept:
-    recorder = Recorder(model)
+    id = new_id()
+    recorder = Recorder(count_for(model, id))
     started = time.perf_counter()
 
     def now() -> int:
@@ -143,7 +145,13 @@ async def ask(
     rejected: dict[str, int] = {}
     nobody = Asker("eval", keep=timedelta(0))  # expired at once, so never shown or reused
     parts = answer(
-        pool, embedder, recorder, workspace_id, nobody, asked.question, request_id=new_id()
+        pool,
+        count_for(embedder, id),
+        recorder,
+        workspace_id,
+        nobody,
+        asked.question,
+        request_id=id,
     )
     try:
         async with aclosing(parts):

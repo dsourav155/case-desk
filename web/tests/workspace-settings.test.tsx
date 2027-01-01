@@ -62,6 +62,22 @@ beforeEach(() =>
 		http.get(`${W}/members`, () => ok([me, bob])),
 		http.get(`${W}/invites`, () => ok([])),
 		http.get(`${W}/audit`, () => ok({ items: [], next_cursor: null })),
+		http.get(`${W}/usage`, () =>
+			ok({
+				today_neurons: 7,
+				daily_neurons: 2000,
+				resets_at: "2027-01-02T00:00:00Z",
+				days: 30,
+				calls: 0,
+				answers: 0,
+				input_tokens: 0,
+				output_tokens: 0,
+				list_price_usd: 0,
+				spent_usd: 0,
+				first_sentence: null,
+				whole_answer: null,
+			}),
+		),
 	),
 );
 afterEach(() => {
@@ -82,6 +98,13 @@ test("a viewer sees no owner controls, and nothing is asked for", async () => {
 	expect(screen.getByText("Only owners can see the settings.")).toBeTruthy();
 	expect(screen.queryByRole("button")).toBeNull();
 	expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+});
+
+test("an owner sees the use first", async () => {
+	await open();
+	expect(await screen.findByText(/7 of 2,000 units/)).toBeTruthy();
+	const names = screen.getAllByRole("heading", { level: 2 });
+	expect(names[0]?.textContent).toBe("Usage and cost");
 });
 
 function setDays(label: RegExp, days: string) {

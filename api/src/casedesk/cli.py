@@ -21,7 +21,7 @@ from casedesk.core.ids import new_id
 from casedesk.core.metrics import Place
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
-from casedesk.db.usage import Meter
+from casedesk.db.usage import Meter, count_for
 from casedesk.db.workspaces import create_workspace, set_hub, workspace_exists
 from casedesk.evals import answers
 from casedesk.evals.gold import WANTED, BadGoldFile, NotMeasurable, read_gold
@@ -200,7 +200,9 @@ async def seed_samples(
     for question, wanted in questions:
         print(f"\n{question}")
         sample = Asker("cli", keep=None)
-        parts = answer(pool, embedder, model, workspace_id, sample, question, request_id=new_id())
+        id = new_id()
+        ours = count_for(embedder, id), count_for(model, id)
+        parts = answer(pool, *ours, workspace_id, sample, question, request_id=id)
         try:
             async with aclosing(parts):
                 async for part in parts:

@@ -86,7 +86,7 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         assert ("FORBIDDEN" in documented) == (refused or joins), route.path
         assert ("NOT_FOUND" in documented) == (bool(actions) or joins), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 22
+    assert seen == len(OPERATIONS) == 23
 
 
 def test_names_for_generated_clients() -> None:
@@ -116,6 +116,7 @@ def test_names_for_generated_clients() -> None:
         "invites_cancel",
         "invites_accept",
         "audit_list_all",
+        "usage_get_totals",
     ]
 
 

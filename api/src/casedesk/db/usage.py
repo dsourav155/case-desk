@@ -11,7 +11,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from math import ceil
 from typing import Literal
@@ -263,6 +263,14 @@ class _MeteredChat:
         async with self._meter.call("choose", self.name, one_try) as call:
             chosen, call.usage = await self._model.choose_tool(messages, tools)
         return chosen, call.usage
+
+
+def count_for[T](model: T, request_id: str) -> T:
+    """The same model, with its calls written down for this request. For commands that ask several
+    questions, or their answers could not be told apart."""
+    if isinstance(model, _MeteredChat | _MeteredEmbedder):
+        return replace(model, _meter=replace(model._meter, request_id=request_id))
+    return model
 
 
 @dataclass(frozen=True)

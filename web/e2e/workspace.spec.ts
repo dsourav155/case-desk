@@ -4,6 +4,7 @@ import {
 	signIn,
 	signInAsOwner,
 	test,
+	upload,
 	uploadWhenFree,
 } from "./place";
 
@@ -112,6 +113,7 @@ test("an invite lets one person in as a viewer, and removing them works at once"
 	for (const [method, path] of [
 		["GET", "/members"],
 		["GET", "/audit"],
+		["GET", "/usage"],
 		["POST", "/invites"],
 		["DELETE", `/members/${id}`],
 	] as const)
@@ -148,4 +150,35 @@ test("fewer days ask first, and the new number stays", async ({
 	await box.fill("30");
 	await page.getByRole("button", { name: "Save" }).click();
 	await expect(page.getByText("Saved.")).toBeVisible();
+});
+
+test("the owner sees what an answer used, and that it cost nothing", async ({
+	page,
+	place,
+}) => {
+	await signInAsOwner(page, place);
+	await upload(
+		page,
+		place,
+		"pump.txt",
+		`The fuel pump had stopped.
+SAY ${JSON.stringify({ c: [{ id: "S1", q: "fuel pump had stopped" }], s: "The fuel pump had stopped." })}`,
+	);
+	await page.goto(`/w/${place.private}`);
+	const box = page.getByRole("searchbox");
+	await box.fill("Which pump had stopped?");
+	await box.press("Enter");
+	await expect(
+		page.getByText("The fuel pump had stopped.").first(),
+	).toBeVisible();
+	await page.getByRole("link", { name: "Settings" }).click();
+	const usage = page
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { name: "Usage and cost" }) });
+	const beside = (name: string) =>
+		usage.locator("div", { has: page.getByText(name, { exact: true }) }).last();
+	await expect(beside("Actually spent")).toContainText("$0");
+	await expect(beside("New answers")).toContainText(/[1-9]/);
+	await expect(beside("First sentence")).toContainText(/half within \d\.\d s/);
+	await expect(beside("Today")).toContainText(/[1-9]\d* of 2,000 units/);
 });

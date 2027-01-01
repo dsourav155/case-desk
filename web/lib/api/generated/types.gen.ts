@@ -513,6 +513,25 @@ export type EnvelopeStatus = {
 };
 
 /**
+ * Envelope[UsageView]
+ */
+export type EnvelopeUsageView = {
+    /**
+     * Ok
+     */
+    ok: true;
+    data: UsageView;
+    /**
+     * Error
+     */
+    error: null;
+    /**
+     * Request Id
+     */
+    request_id: string;
+};
+
+/**
  * Envelope[Workspace]
  */
 export type EnvelopeWorkspace = {
@@ -975,6 +994,92 @@ export type StepView = {
      * Duration Ms
      */
     duration_ms: number;
+};
+
+/**
+ * TimesView
+ */
+export type TimesView = {
+    /**
+     * Median Ms
+     *
+     * Half were faster.
+     */
+    median_ms: number;
+    /**
+     * P95 Ms
+     *
+     * 95 of 100 were faster.
+     */
+    p95_ms: number;
+};
+
+/**
+ * UsageView
+ */
+export type UsageView = {
+    /**
+     * Today Neurons
+     *
+     * Counted today, with what is set aside for calls that are still running.
+     */
+    today_neurons: number;
+    /**
+     * Daily Neurons
+     *
+     * The most this workspace may use in a day.
+     */
+    daily_neurons: number;
+    /**
+     * Resets At
+     */
+    resets_at: string;
+    /**
+     * Days
+     *
+     * How far back everything below goes.
+     */
+    days: number;
+    /**
+     * Calls
+     *
+     * Every call of a model, for searching too.
+     */
+    calls: number;
+    /**
+     * Answers
+     *
+     * Newly written ones. A saved answer shown again is free.
+     */
+    answers: number;
+    /**
+     * Input Tokens
+     */
+    input_tokens: number;
+    /**
+     * Output Tokens
+     */
+    output_tokens: number;
+    /**
+     * List Price Usd
+     *
+     * What the calls would have cost without free plans.
+     */
+    list_price_usd: number;
+    /**
+     * Spent Usd
+     *
+     * Only free allowances are used.
+     */
+    spent_usd: 0;
+    /**
+     * From the question to the first checked sentence. Null if there was none.
+     */
+    first_sentence: TimesView | null;
+    /**
+     * From an answer's first call of a model to the end of its last.
+     */
+    whole_answer: TimesView | null;
 };
 
 /**
@@ -2192,3 +2297,57 @@ export type AuditListAllResponses = {
 };
 
 export type AuditListAllResponse = AuditListAllResponses[keyof AuditListAllResponses];
+
+export type UsageGetTotalsData = {
+    body?: never;
+    path: {
+        /**
+         * Workspace Id
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/v1/workspaces/{workspace_id}/usage';
+};
+
+export type UsageGetTotalsErrors = {
+    /**
+     * `UNAUTHENTICATED`
+     */
+    401: Failure;
+    /**
+     * `FORBIDDEN`
+     */
+    403: Failure;
+    /**
+     * `NOT_FOUND`
+     */
+    404: Failure;
+    /**
+     * `VALIDATION_ERROR`
+     */
+    422: Failure;
+    /**
+     * `RATE_LIMITED`
+     */
+    429: Failure;
+    /**
+     * `INTERNAL_ERROR`
+     */
+    500: Failure;
+    /**
+     * `UNAVAILABLE`
+     */
+    503: Failure;
+};
+
+export type UsageGetTotalsError = UsageGetTotalsErrors[keyof UsageGetTotalsErrors];
+
+export type UsageGetTotalsResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvelopeUsageView;
+};
+
+export type UsageGetTotalsResponse = UsageGetTotalsResponses[keyof UsageGetTotalsResponses];

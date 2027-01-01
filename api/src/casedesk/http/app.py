@@ -39,6 +39,7 @@ from casedesk.http.limits import RateLimit
 from casedesk.http.members import accepting, invites, members
 from casedesk.http.request import RequestId
 from casedesk.http.search import router as search
+from casedesk.http.usage import router as usage
 from casedesk.http.workspaces import router as workspaces
 from casedesk.intake.extract import Extractor
 from casedesk.intake.upload import Uploader
@@ -244,6 +245,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(invites)
     app.include_router(accepting)
     app.include_router(audit)
+    app.include_router(usage)
     return app
 
 

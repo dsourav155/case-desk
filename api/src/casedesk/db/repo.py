@@ -7,6 +7,7 @@ Every query filters by the workspace, so an id from another workspace finds noth
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from types import EllipsisType
 from typing import Any
 
@@ -137,6 +138,30 @@ class SavedStep:
     outcome: str
     duration_ms: int
     result_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class Allowance:
+    used: int  # neurons, today
+    limit: int
+    resets_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Times:
+    median_ms: int
+    p95_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class Totals:
+    calls: int
+    answers: int
+    input_tokens: int
+    output_tokens: int
+    list_price_usd: Decimal
+    first_sentence: Times | None
+    whole_answer: Times | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -736,6 +761,59 @@ class Repo:
                 {"workspace": self._workspace_id, "before": before, "limit": limit},
             )
             return await cursor.fetchall()
+
+    async def get_allowance(self) -> Allowance:
+        """Today's, which ends at 00:00 UTC."""
+        found = await self._connection.execute(
+            "SELECT coalesce(u.neurons, 0), w.daily_neurons,"
+            " (t.day + 1)::timestamp AT TIME ZONE 'utc'"
+            " FROM app.workspaces w"
+            " CROSS JOIN (SELECT (now() AT TIME ZONE 'utc')::date AS day) t"
+            " LEFT JOIN app.usage_days u ON u.scope = w.id AND u.day = t.day"
+            " WHERE w.id = %s",
+            (self._workspace_id,),
+        )
+        row = await found.fetchone()
+        if row is None:
+            raise LookupError("the workspace is gone")
+        return Allowance(*row)
+
+    async def get_usage(self, days: int) -> Totals | None:
+        """None if no model was called. Times leave out answers that broke off."""
+        found = await self._connection.execute(
+            "WITH calls AS (SELECT * FROM app.usage_events WHERE workspace_id = %s"
+            "   AND created_at > now() - make_interval(days => %s)),"
+            " finished AS (SELECT max(a.first_sentence_ms) AS first_ms,"
+            "   1000 * extract(epoch FROM max(c.created_at)"
+            "     - min(c.created_at - make_interval(secs => c.latency_ms / 1000.0))) AS whole_ms"
+            "   FROM calls a JOIN calls c USING (request_id)"
+            "   WHERE a.kind = 'answer' AND a.output_tokens > 0 GROUP BY request_id),"
+            " times AS (SELECT"
+            "   percentile_cont(ARRAY[0.5, 0.95]) WITHIN GROUP (ORDER BY first_ms) AS first,"
+            "   percentile_cont(ARRAY[0.5, 0.95]) WITHIN GROUP (ORDER BY whole_ms) AS whole"
+            "   FROM finished)"
+            " SELECT count(*), count(*) FILTER (WHERE kind = 'answer'), sum(input_tokens),"
+            " sum(output_tokens), sum(list_price_usd), (SELECT first FROM times),"
+            " (SELECT whole FROM times) FROM calls",
+            (self._workspace_id, days),
+        )
+        row = await found.fetchone()
+        if row is None or not row[0]:
+            return None
+        *counts, first, whole = row
+        both = [
+            Times(round(t[0]), round(t[1])) if t and t[0] is not None else None
+            for t in (first, whole)
+        ]
+        return Totals(*counts, *both)
+
+    async def note_first_sentence(self, request_id: str, after_ms: int) -> None:
+        """How long the asker waited for it. The call itself is written down by its meter."""
+        await self._connection.execute(
+            "UPDATE app.usage_events SET first_sentence_ms = %s"
+            " WHERE workspace_id = %s AND request_id = %s AND kind = 'answer'",
+            (after_ms, self._workspace_id, request_id),
+        )
 
     async def remove_samples(self, keep: Sequence[str]) -> None:
         """Deletes the workspace's sample answers, except the ones listed."""

@@ -4589,6 +4589,221 @@
           }
         }
       }
+    },
+    "/v1/workspaces/{workspace_id}/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "What was used",
+        "description": "For owners. Only counts and times: no questions, and not who asked.",
+        "operationId": "usage_get_totals",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_UsageView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "NOT_FOUND": {
+                    "summary": "There is nothing here, or you can't see it.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "There is nothing here, or you can't see it."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5403,6 +5618,34 @@
         ],
         "title": "Envelope[Status]"
       },
+      "Envelope_UsageView_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UsageView"
+          },
+          "error": {
+            "type": "null",
+            "title": "Error"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "error",
+          "request_id"
+        ],
+        "title": "Envelope[UsageView]"
+      },
       "Envelope_Workspace_": {
         "properties": {
           "ok": {
@@ -6108,6 +6351,117 @@
         ],
         "title": "StepView",
         "description": "What the assistant did, once it is over. Never what it searched for."
+      },
+      "TimesView": {
+        "properties": {
+          "median_ms": {
+            "type": "integer",
+            "title": "Median Ms",
+            "description": "Half were faster."
+          },
+          "p95_ms": {
+            "type": "integer",
+            "title": "P95 Ms",
+            "description": "95 of 100 were faster."
+          }
+        },
+        "type": "object",
+        "required": [
+          "median_ms",
+          "p95_ms"
+        ],
+        "title": "TimesView"
+      },
+      "UsageView": {
+        "properties": {
+          "today_neurons": {
+            "type": "integer",
+            "title": "Today Neurons",
+            "description": "Counted today, with what is set aside for calls that are still running."
+          },
+          "daily_neurons": {
+            "type": "integer",
+            "title": "Daily Neurons",
+            "description": "The most this workspace may use in a day."
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "How far back everything below goes."
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Every call of a model, for searching too."
+          },
+          "answers": {
+            "type": "integer",
+            "title": "Answers",
+            "description": "Newly written ones. A saved answer shown again is free."
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "list_price_usd": {
+            "type": "number",
+            "title": "List Price Usd",
+            "description": "What the calls would have cost without free plans."
+          },
+          "spent_usd": {
+            "type": "integer",
+            "const": 0,
+            "title": "Spent Usd",
+            "description": "Only free allowances are used."
+          },
+          "first_sentence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimesView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the question to the first checked sentence. Null if there was none."
+          },
+          "whole_answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimesView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From an answer's first call of a model to the end of its last."
+          }
+        },
+        "type": "object",
+        "required": [
+          "today_neurons",
+          "daily_neurons",
+          "resets_at",
+          "days",
+          "calls",
+          "answers",
+          "input_tokens",
+          "output_tokens",
+          "list_price_usd",
+          "spent_usd",
+          "first_sentence",
+          "whole_answer"
+        ],
+        "title": "UsageView"
       },
       "Workspace": {
         "properties": {

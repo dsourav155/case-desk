@@ -62,6 +62,14 @@ async def db(address: Callable[[str], str]) -> AsyncIterator[psycopg.AsyncConnec
         await connection.execute("INSERT INTO app.memberships VALUES ('a', 'user-a', 'viewer')")
         await for_workspace(connection, "a").add_invite("invite-a", b"a" * 32, timedelta(days=1))
         await add_audit(connection, "a", "user-a", "upload", "doc-a", "done", "r")
+        await connection.execute(
+            "INSERT INTO app.usage_events (id, workspace_id, user_id, request_id, kind, model,"
+            " input_tokens, output_tokens, neurons, list_price_usd, latency_ms)"
+            " VALUES ('use-a', 'a', 'user-a', 'request-a', 'answer', 'fake', 1, 1, 1, 0, 1)"
+        )
+        await connection.execute(
+            "INSERT INTO app.usage_days VALUES ('a', (now() AT TIME ZONE 'utc')::date, 1)"
+        )
         yield connection
 
 
@@ -147,6 +155,10 @@ async def version(repo: Repo) -> object:
     return await repo.get_content_version()
 
 
+async def used_today(repo: Repo) -> object:
+    return (await repo.get_allowance()).used
+
+
 # Every read, called with a's ids.
 READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "find_document": lambda repo: repo.find_document(document("a").sha256),
@@ -168,6 +180,8 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "list_invites": lambda repo: repo.list_invites(),
     "list_audit": lambda repo: repo.list_audit(limit=50),
     "get_content_version": version,
+    "get_usage": lambda repo: repo.get_usage(30),
+    "get_allowance": used_today,
 }
 
 
@@ -214,6 +228,14 @@ async def b_invites(b: Repo) -> None:
     await b.add_invite("invite-b", b"b" * 32, timedelta(days=1))
 
 
+async def b_notes_a_time_for_an_answer_of_a(b: Repo) -> None:
+    await b.note_first_sentence("request-a", 5)
+    found = await b._connection.execute(
+        "SELECT first_sentence_ms FROM app.usage_events WHERE id = 'use-a'"
+    )
+    assert await found.fetchall() == [(None,)]
+
+
 WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "add_document": [b_adds_the_same_file, b_reuses_a_document_id],
     "save_passages": [b_saves_passages_for_a_document_of_a],
@@ -224,6 +246,7 @@ WRITES: dict[str, list[Callable[[Repo], Awaitable[None]]]] = {
     "remove_member": [b_removes_a_member_of_a],
     "cancel_invite": [b_cancels_an_invite_of_a],
     "add_invite": [b_invites],
+    "note_first_sentence": [b_notes_a_time_for_an_answer_of_a],
 }
 
 
@@ -257,6 +280,8 @@ NOT_FROM_DOCUMENTS = {
     "list_invites",
     "list_audit",
     "get_content_version",
+    "get_usage",
+    "get_allowance",
 }
 
 

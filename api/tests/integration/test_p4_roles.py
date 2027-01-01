@@ -41,6 +41,7 @@ ROUTES: dict[tuple[str, str], Action | None | str] = {
     ("DELETE", "/v1/workspaces/{workspace_id}/invites/{invite_id}"): "invite",
     ("POST", "/v1/invites/accept"): None,
     ("GET", "/v1/workspaces/{workspace_id}/audit"): "audit",
+    ("GET", "/v1/workspaces/{workspace_id}/usage"): "usage",
     ("GET", "/v1/workspaces/{workspace_id}/documents"): "view",
     ("POST", "/v1/workspaces/{workspace_id}/documents"): "upload",
     ("GET", "/v1/workspaces/{workspace_id}/documents/{document_id}"): "view",
