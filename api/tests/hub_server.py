@@ -41,6 +41,7 @@ class Hub:
         self.requests = 0
         self.sessions: set[str] = set()
         self.replies = {tool: recorded(file) for tool, file in FILES.items()}
+        self.items: dict[str, str] = {}  # replies to `get_item`, by id
         self.is_error = False
         self.delay = 0.0
         self.status = 200  # of every reply
@@ -48,8 +49,9 @@ class Hub:
         self.is_packed = False
         self.drip = 0.0  # seconds between single bytes
 
-    def result(self, tool: str) -> dict[str, Any]:
-        content = [{"type": "text", "text": self.replies[tool]}]
+    def result(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        text = self.items.get(arguments.get("id", ""), self.replies[tool])
+        content = [{"type": "text", "text": text}]
         return {"content": content} | ({"isError": True} if self.is_error else {})
 
 
@@ -118,7 +120,7 @@ def _handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
                 if hub.raw is not None:
                     self.reply(200, hub.raw)
                 else:
-                    self.done(message, hub.result(params["name"]))
+                    self.done(message, hub.result(params["name"], params["arguments"]))
 
         def done(self, message: Any, result: object, **headers: str) -> None:
             body = {"jsonrpc": "2.0", "id": message["id"], "result": result}

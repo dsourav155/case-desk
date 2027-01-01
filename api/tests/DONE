@@ -60,3 +60,4 @@ tests/unit/test_p8_loop.py
 tests/unit/test_p8_policy.py
 tests/unit/test_p8_assistant.py
 tests/integration/test_p8_assistant.py
+tests/attack/test_p8_attack.py
