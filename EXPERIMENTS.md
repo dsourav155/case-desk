@@ -293,3 +293,38 @@ happened, and why the two differ. The prediction is written before the run.
 - **What this does not show:** a success rate. It is one model, one wording for each attack, and one run. Someone who keeps trying would do better. That is why the tests in `make attack` don't rely on the model at all: theirs obeys every order.
 - **Decision:** no change to the app now. Both weaknesses go into its list of known limits.
 - **Since then:** the instruction for the assistant's first choice was rewritten, because it often didn't look in the live source. That choice is made before any live item is read, and the later ones are as they were. This test was not run again, so its numbers belong to the version before.
+
+### 2027-01-01 · What twenty answers cost, and how long they take
+
+- **Question:** does our own count of the free allowance match the provider's? What would an answer cost at list price, and how long does someone wait for it?
+- **Setup:** gemma-4-26b-a4b-it and bge-m3, both on Cloudflare Workers AI, asked from a laptop, one question after another. The app's own search, prompt, citation check and budget, on the sample of three reports (1,349 passages). The same 20 questions as in "Which free model writes the answers?". They had been used before, which doesn't matter for cost and time; nothing is said about quality here. Saved answers were not reused.
+- **Counted:** the provider's dashboard, for the half hour in which only these questions ran. Our numbers come from the same table as the app's usage screen.
+- **Goal, set before the app was built:** the first checked sentence within 5 seconds at the median.
+- **Prediction:**
+
+  | | |
+  |---|---|
+  | Neurons, our count | 670 |
+  | Neurons, the dashboard | 640 |
+  | At list price | $0.007 for all 20 |
+  | First sentence | median 1.3 s, 95% within 4 s |
+  | Whole answer | median 2.1 s, 95% within 5 s |
+
+  Our count should be about 30 higher, because every call is rounded up to a whole neuron, and a search costs far less than one.
+- **Result:** (every question is in `eval/results/cost.csv`)
+
+  | | Predicted | Measured |
+  |---|---|---|
+  | Neurons, our count | 670 | **665** |
+  | Neurons, the dashboard | 640 | **634.48** |
+  | At list price | $0.007 | **$0.007**, about $0.35 for 1,000 answers |
+  | First sentence, median | 1.3 s | **1.8 s** (goal: 5 s) |
+  | First sentence, 95% within | 4 s | **7.8 s** |
+  | Whole answer, median | 2.1 s | **2.0 s** |
+  | Whole answer, 95% within | 5 s | **7.8 s** |
+
+  Nothing was paid: all of it was inside the free allowance. 16 of the 20 questions got an answer and 4 got "not found", so the times to the first sentence are from 16.
+- **Our count against the dashboard:** before rounding, the 20 answers came to 633.93 neurons by our sums. The dashboard shows 633.93. For the 20 searches it shows 0.55 in all, and we count 20, one for each. So our count is 31 too high, or 5%, and all of that is rounding up. That is the safe side: the app stops a little early, never late.
+- **Why the times differ from the prediction:** the middle is as expected, but 4 of 20 answers took longer than 5 seconds. In those, the call to the model took 5.8 to 9.7 seconds of the whole time. Length is not the reason: the slowest wrote 77 tokens, and one with 200 tokens took under 2 seconds. Our search is not the reason either. Whether the wait was at the provider or on the way there is unknown.
+- **What this does not show:** the speed of the deployed app, or with several people asking at once. With 20 answers, "95% within" is simply the second slowest. The assistant makes more calls for each question and costs more.
+- **Decision:** nothing changes. With 9,000 neurons a day for the whole app, there is room for about 270 ordinary answers. Saved answers cost nothing.
