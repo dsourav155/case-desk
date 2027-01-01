@@ -23,7 +23,7 @@ from casedesk.answer import assistant
 from casedesk.answer.assistant import Assistant, Found, as_evidence
 from casedesk.answer.hub import Hub, LiveItems
 from casedesk.core.citations import Citation, Rejected, Sentence, check
-from casedesk.core.evidence import Evidence, LiveItem, Source
+from casedesk.core.evidence import MAX_BYTES, Evidence, LiveItem, Source
 from casedesk.core.ids import new_id
 from casedesk.core.loop import Step
 from casedesk.core.policy import Mode, Policy
@@ -41,8 +41,9 @@ from casedesk.db.repo import (
     for_workspace,
 )
 from casedesk.db.search import Pool, search
-from casedesk.llm.client import ChatModel, Embedder, ModelError, Usage
-from casedesk.llm.prompts import ANSWER_TOKENS, VERSION, answer_messages
+from casedesk.db.usage import most
+from casedesk.llm.client import TRIES, ChatModel, Embedder, ModelError, Usage
+from casedesk.llm.prompts import ANSWER, ANSWER_TOKENS, VERSION, answer_messages
 
 FOUND = 12  # more than are supplied, because a long passage may not fit
 CLOSEST = 3
@@ -280,6 +281,12 @@ async def answer(
         cached=False,
         rejected=dict(tally.rejected),
     )
+
+
+def most_for_answer(model: str) -> int:
+    """Neurons that must be left before a question is taken on."""
+    size = MAX_BYTES + len(ANSWER)
+    return TRIES * most(model, "answer", size, ANSWER_TOKENS)
 
 
 async def is_ready(

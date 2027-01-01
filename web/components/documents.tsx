@@ -26,6 +26,10 @@ const STATES = {
 	failed: "This didn't work. Delete it and upload it again.",
 };
 
+/** A document that can't be finished today is still "processing". */
+const WAITING =
+	"Today's free allowance is used up. This goes on by itself tomorrow.";
+
 const idOf = (document: DocumentView) => document.id;
 
 export function Documents() {
@@ -117,7 +121,11 @@ export function Documents() {
 								<p className="text-muted text-sm">
 									{document.page_count}{" "}
 									{document.page_count === 1 ? "page" : "pages"} · added{" "}
-									<When at={document.created_at} /> · {STATES[document.status]}
+									<When at={document.created_at} /> ·{" "}
+									{document.status === "processing" &&
+									document.error_code === "BUDGET_EXCEEDED"
+										? WAITING
+										: STATES[document.status]}
 								</p>
 							</div>
 							{owner && (

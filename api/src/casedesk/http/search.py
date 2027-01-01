@@ -11,6 +11,7 @@ from casedesk.db.search import search
 from casedesk.http.access import Access, Allow
 from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
+from casedesk.http.models import models
 from casedesk.http.request import RequestId
 from casedesk.intake.read import clean
 
@@ -91,9 +92,8 @@ async def passages(
     degraded: found by words alone, because the model that compares meaning was not available.
     """
     pool = request.app.state.pool
-    results = await search(
-        pool, request.app.state.embedder, access.workspace.id, body.question, limit=body.limit
-    )
+    embedder, _ = models(request, access)
+    results = await search(pool, embedder, access.workspace.id, body.question, limit=body.limit)
     async with pool.connection() as connection:
         repo = for_workspace(connection, access.workspace.id)
         found = await repo.get_documents(list({p.document_id for p in results.passages}))

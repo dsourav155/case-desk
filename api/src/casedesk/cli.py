@@ -21,6 +21,7 @@ from casedesk.core.ids import new_id
 from casedesk.core.metrics import Place
 from casedesk.db.pool import open_pool
 from casedesk.db.repo import Document, for_workspace
+from casedesk.db.usage import Meter
 from casedesk.db.workspaces import create_workspace, set_hub, workspace_exists
 from casedesk.evals import answers
 from casedesk.evals.gold import WANTED, BadGoldFile, NotMeasurable, read_gold
@@ -111,7 +112,7 @@ async def ingest(
             raise Problem(f"there is no workspace {workspace_id}")
     extractor = Extractor(max_pages=settings.max_pages)
     uploader = Uploader(pool, extractor, max_bytes=settings.max_file_mb * 2**20)
-    worker = Worker(pool, embedder)
+    worker = Worker(pool, embedder, app_cap=settings.app_daily_neurons)
     all_ready = True
     for listed in documents:
         info = FileInfo(name=listed.name, source_url=listed.source_url)
@@ -230,13 +231,22 @@ async def seed_samples(
 
 async def run(args: argparse.Namespace, settings: Settings) -> bool:
     async with open_pool(settings.database_url.get_secret_value()) as pool:
+        # For the commands that use a model. What they use counts like anyone's.
+        meter = Meter(
+            pool, settings.app_daily_neurons, getattr(args, "workspace", ""), "cli", new_id()
+        )
         if args.command == "ingest":
             async with open_embedder(settings) as embedder:
                 return await ingest(pool, embedder, settings, args.folder, args.workspace)
         if args.command == "seed-samples":
             async with open_embedder(settings) as embedder, open_chat(settings) as model:
                 return await seed_samples(
-                    pool, embedder, model, args.file, args.no_answer, args.workspace
+                    pool,
+                    meter.embedder(embedder),
+                    meter.chat(model),
+                    args.file,
+                    args.no_answer,
+                    args.workspace,
                 )
         if args.command == "answers":
             if settings.llm_provider == "fake" or settings.embed_provider == "fake":
@@ -246,8 +256,8 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
             async with open_embedder(settings) as embedder, open_chat(settings) as model:
                 finished = await answers.run(
                     pool,
-                    embedder,
-                    model,
+                    meter.embedder(embedder),
+                    meter.chat(model),
                     args.workspace,
                     wanted,
                     args.results,
@@ -269,7 +279,12 @@ async def run(args: argparse.Namespace, settings: Settings) -> bool:
                 raise Problem("CASE_EMBED_PROVIDER is fake, so the numbers would mean nothing")
             async with open_embedder(settings) as embedder:
                 await save_vectors(
-                    pool, embedder, settings.embed_model, args.workspace, args.file, args.vectors
+                    pool,
+                    meter.embedder(embedder),
+                    settings.embed_model,
+                    args.workspace,
+                    args.file,
+                    args.vectors,
                 )
             return True
         if args.command in ("label", "review", "worst"):

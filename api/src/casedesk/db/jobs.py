@@ -29,7 +29,8 @@ async def claim(connection: AsyncConnection) -> Job | None:
     async with connection.cursor(row_factory=class_row(Job)) as cursor:
         await cursor.execute(
             "UPDATE app.documents"
-            " SET lease_until = now() + interval '5 minutes', attempts = attempts + 1"
+            " SET lease_until = now() + interval '5 minutes', attempts = attempts + 1,"
+            " error_code = NULL"
             " WHERE id = (SELECT id FROM app.documents"
             "   WHERE status = 'processing' AND (lease_until IS NULL OR lease_until < now())"
             "   ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1)"
@@ -46,6 +47,16 @@ async def renew(connection: AsyncConnection, job: Job) -> bool:
         (job.workspace_id, job.document_id, job.attempt),
     )
     return renewed.rowcount == 1
+
+
+async def postpone(connection: AsyncConnection, job: Job, seconds: int) -> None:
+    """Leaves the document until the day's allowance is back. This doesn't count as a try."""
+    await connection.execute(
+        "UPDATE app.documents SET attempts = attempts - 1, error_code = 'BUDGET_EXCEEDED',"
+        " lease_until = now() + make_interval(secs => %s)"
+        " WHERE workspace_id = %s AND id = %s AND status = 'processing' AND attempts = %s",
+        (seconds, job.workspace_id, job.document_id, job.attempt),
+    )
 
 
 async def seconds_until_next(connection: AsyncConnection) -> float | None:

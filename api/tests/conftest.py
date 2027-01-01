@@ -102,3 +102,19 @@ def database() -> Iterator[str]:
 def address(database: str) -> Callable[[str], str]:
     """The test database's address for a role. Local passwords equal the role names."""
     return lambda role: make_conninfo(ADMIN_URL, dbname=database, user=role, password=role)
+
+
+@pytest.fixture(autouse=True)
+def fresh_allowance(request: pytest.FixtureRequest) -> Iterator[None]:
+    """The day's count is for the whole app, so what one test uses must not refuse another."""
+    yield
+    role = "migrator"
+    if "database" in request.fixturenames:
+        url = make_conninfo(
+            ADMIN_URL,
+            dbname=request.getfixturevalue("database"),
+            user=role,
+            password=role,
+        )
+        with psycopg.connect(url, autocommit=True) as connection:
+            connection.execute("DELETE FROM app.usage_days")

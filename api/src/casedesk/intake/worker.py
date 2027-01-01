@@ -12,9 +12,10 @@ from psycopg_pool import AsyncConnectionPool
 
 from casedesk.core.chunk import split
 from casedesk.core.ids import new_id
-from casedesk.db.jobs import Job, claim, renew, seconds_until_next
+from casedesk.db.jobs import Job, claim, postpone, renew, seconds_until_next
 from casedesk.db.repo import NewPassage, Page, for_workspace
-from casedesk.llm.client import Embedder
+from casedesk.db.usage import APP_DAILY, Meter
+from casedesk.llm.client import BudgetExceeded, Embedder
 
 log = logging.getLogger(__name__)
 
@@ -42,10 +43,15 @@ class Worker:
     """Without an embedder, passages are saved without vectors."""
 
     def __init__(
-        self, pool: AsyncConnectionPool[AsyncConnection], embedder: Embedder | None = None
+        self,
+        pool: AsyncConnectionPool[AsyncConnection],
+        embedder: Embedder | None = None,
+        *,
+        app_cap: int = APP_DAILY,
     ) -> None:
         self._pool = pool
         self._embedder = embedder
+        self._app_cap = app_cap
         self._wake = asyncio.Event()
 
     def wake(self) -> None:
@@ -77,6 +83,10 @@ class Worker:
             return False
         try:
             await self._process(job)
+        except BudgetExceeded as error:
+            async with self._pool.connection() as connection:
+                await postpone(connection, job, error.seconds)
+            log.info("intake_postponed", extra={"workspace_id": job.workspace_id})
         except Exception:
             # Tried again when the lease runs out, up to the limit.
             log.exception("intake_failed", extra={"workspace_id": job.workspace_id})
@@ -91,6 +101,9 @@ class Worker:
             return
         passages = make_passages(pages)
         if self._embedder:
+            # Not the document's id: these counts are kept when the document is deleted.
+            meter = Meter(self._pool, self._app_cap, job.workspace_id, "intake", new_id())
+            embedder = meter.embedder(self._embedder)
             embedded: list[NewPassage] = []
             for batch in batched(passages, BATCH, strict=False):
                 async with self._pool.connection() as connection:
@@ -98,7 +111,7 @@ class Worker:
                         return
                 # The title says what a passage is about. The passage itself often doesn't.
                 texts = [f"{document.name}\n\n{passage.text}" for passage in batch]
-                vectors, _ = await self._embedder.embed(texts)
+                vectors, _ = await embedder.embed(texts)
                 embedded += [
                     replace(passage, embedding=vector)
                     for passage, vector in zip(batch, vectors, strict=True)

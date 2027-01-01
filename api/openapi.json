@@ -2476,7 +2476,7 @@
             }
           },
           "429": {
-            "description": "`RATE_LIMITED`",
+            "description": "`RATE_LIMITED` or `BUDGET_EXCEEDED`",
             "content": {
               "application/json": {
                 "examples": {
@@ -2487,6 +2487,17 @@
                       "error": {
                         "code": "RATE_LIMITED",
                         "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  },
+                  "BUDGET_EXCEEDED": {
+                    "summary": "Today's free allowance is used up. Try again tomorrow.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "BUDGET_EXCEEDED",
+                        "message": "Today's free allowance is used up. Try again tomorrow."
                       },
                       "request_id": "01JZ0000000000000000000000"
                     }

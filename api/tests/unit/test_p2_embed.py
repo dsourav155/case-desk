@@ -221,3 +221,22 @@ async def test_laptop_model_never_gets_the_cloud_key() -> None:
         assert str(model._client.base_url) == "http://127.0.0.1:11434/v1/"
         assert model._client.api_key != "cloud-key"
         assert model._model == "bge-m3"
+
+
+@pytest.mark.parametrize(
+    ("statuses", "paid"), [((429,), 0), ((400,), 0), ((500, 429), 1), ((500, 500), 2)]
+)
+async def test_how_many_tries_may_have_cost_something(
+    provider: Provider, statuses: tuple[int, ...], paid: int
+) -> None:
+    provider.replies = [(status, b"{}") for status in statuses]
+    async with embedder(provider) as model:
+        with pytest.raises(ModelError) as caught:
+            await model.embed(["one"])
+    assert caught.value.paid == paid
+
+
+async def test_a_reply_tells_of_the_try_before_it(provider: Provider) -> None:
+    provider.replies = [(500, b""), (200, reply((0, vector(1))))]
+    async with embedder(provider) as model:
+        assert (await model.embed(["one"]))[1].lost == 1

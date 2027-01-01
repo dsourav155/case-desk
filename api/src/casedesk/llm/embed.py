@@ -9,6 +9,7 @@ import openai
 from pydantic import AfterValidator, BaseModel, Field, FiniteFloat, ValidationError
 
 from casedesk.config import Settings
+from casedesk.llm.chat import may_cost
 from casedesk.llm.client import Embedder, ModelBusy, ModelError, Usage
 from casedesk.llm.fake import FakeEmbedder
 
@@ -64,31 +65,31 @@ class OpenAIEmbedder:
     async def embed(self, texts: Sequence[str]) -> tuple[list[list[float]], Usage]:
         """One vector per text, in the same order."""
         # `from None`: the original error may quote the text or the provider.
+        lost = 0
         try:
             async with asyncio.timeout(self._seconds):
-                reply = _Reply.model_validate_json(await self._ask(texts))
+                try:
+                    found = await self._ask(texts)
+                except (openai.APIConnectionError, openai.InternalServerError):
+                    lost = 1
+                    found = await self._ask(texts)
+            reply = _Reply.model_validate_json(found)
         except openai.RateLimitError:
-            raise ModelBusy from None
-        except (openai.OpenAIError, TimeoutError, ValidationError):
-            raise ModelError from None
+            raise ModelBusy(paid=lost) from None
+        except (openai.OpenAIError, TimeoutError, ValidationError) as error:
+            raise ModelError(paid=lost + may_cost(error)) from None
         items = sorted(reply.data, key=lambda item: item.index)
         if [item.index for item in items] != list(range(len(texts))):
-            raise ModelError
+            raise ModelError(paid=lost + 1)
         # Cloudflare doesn't report tokens for embeddings. English has about 4 letters per token.
         tokens = (reply.usage and reply.usage.prompt_tokens) or sum(len(t) // 4 + 1 for t in texts)
-        return [item.embedding for item in items], Usage(tokens)
+        return [item.embedding for item in items], Usage(tokens, lost=lost)
 
     async def _ask(self, texts: Sequence[str]) -> bytes:
-        async def once() -> bytes:
-            reply = await self._client.embeddings.with_raw_response.create(
-                model=self._model, input=list(texts), encoding_format="float"
-            )
-            return reply.content
-
-        try:
-            return await once()
-        except (openai.APIConnectionError, openai.InternalServerError):
-            return await once()
+        reply = await self._client.embeddings.with_raw_response.create(
+            model=self._model, input=list(texts), encoding_format="float"
+        )
+        return reply.content
 
 
 @asynccontextmanager

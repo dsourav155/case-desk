@@ -7,7 +7,7 @@ from starlette.requests import ClientDisconnect
 
 from casedesk.core.errors import AppError, Detail
 from casedesk.intake.extract import FileRefused
-from casedesk.llm.client import ModelBusy, ModelError
+from casedesk.llm.client import BudgetExceeded, ModelBusy, ModelError
 
 MAX_DETAILS = 10
 
@@ -26,6 +26,8 @@ def as_app_error(error: Exception) -> AppError:
             return error
         case FileRefused():
             return AppError(error.code)
+        case BudgetExceeded():
+            return AppError("BUDGET_EXCEEDED", retry_after=error.seconds)
         case ModelBusy():
             return AppError("MODEL_BUSY")
         case ModelError():

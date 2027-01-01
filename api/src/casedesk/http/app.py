@@ -7,6 +7,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
+from weakref import WeakValueDictionary
 
 import httpx2
 import psycopg
@@ -176,6 +177,8 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.visitor_asks = RateLimit(VISITOR_ASKS_A_DAY, 24 * 3600)
             app.state.embedder = embedder
             app.state.chat = chat
+            app.state.app_cap = settings.app_daily_neurons
+            app.state.answering = WeakValueDictionary()  # a lock for each user who is asking
             app.state.hub = None
             if settings.hub_url and settings.hub_key:
                 app.state.hub = Hub(settings.hub_url, settings.hub_key.get_secret_value())
@@ -186,7 +189,7 @@ def create_app(settings: Settings) -> FastAPI:
                 max_bytes=settings.max_file_mb * 2**20,
             )
             app.state.upload_slots = asyncio.Semaphore(UPLOADS_AT_ONCE)
-            app.state.worker = worker = Worker(pool, embedder)
+            app.state.worker = worker = Worker(pool, embedder, app_cap=settings.app_daily_neurons)
             tasks = [asyncio.create_task(worker.run()), asyncio.create_task(keep_clean(pool))]
             try:
                 yield

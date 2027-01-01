@@ -260,6 +260,18 @@ test("a failed document says what to do", async () => {
 	);
 });
 
+test("a document that waits for the next day's allowance says so", async () => {
+	server.use(
+		list([{ ...report, status: "processing", error_code: "BUDGET_EXCEEDED" }]),
+	);
+	await openDesk(<Documents />);
+	await screen.findByRole("link", { name: "report.pdf" });
+	expect(row("report.pdf").textContent).toMatch(
+		/free allowance is used up.*goes on by itself tomorrow/i,
+	);
+	expect(row("report.pdf").textContent).not.toMatch(/being made searchable/i);
+});
+
 test("deleting asks first, and does nothing if you change your mind", async () => {
 	server.use(list([report])); // a delete that is sent would fail this test
 	await openDesk(<Documents />);

@@ -22,6 +22,7 @@ from casedesk.db.search import Pool
 from casedesk.evals.gold import BadGoldFile, Question, read_gold
 from casedesk.evals.label import Source
 from casedesk.llm.client import (
+    BudgetExceeded,
     ChatModel,
     Embedder,
     Message,
@@ -163,7 +164,7 @@ async def ask(
                     sentences.append(KeptSentence(text=part.text, quotes=quotes))
                 elif isinstance(part, Finished):
                     status, rejected = part.status, part.rejected
-    except ModelBusy:
+    except (ModelBusy, BudgetExceeded):
         raise
     except ModelError:
         pass  # kept as an error: a model that fails often is a worse choice
@@ -219,7 +220,7 @@ async def run(
             return False
         try:
             kept = await ask(pool, embedder, model, workspace_id, question)
-        except ModelBusy:
+        except (ModelBusy, BudgetExceeded):
             print("stopped: the model is busy or the day's allowance is used up")
             return False
         spent += kept.neurons

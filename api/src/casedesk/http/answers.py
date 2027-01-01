@@ -3,8 +3,9 @@
 A new answer arrives as events, one checked sentence at a time.
 """
 
-from collections.abc import AsyncIterable
-from contextlib import aclosing
+import asyncio
+from collections.abc import AsyncIterable, AsyncIterator, MutableMapping
+from contextlib import aclosing, asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -22,6 +23,7 @@ from casedesk.answer.service import (
     Status,
     answer,
     is_ready,
+    most_for_answer,
     show_saved,
 )
 from casedesk.core.envelope import Envelope, ErrorBody, success
@@ -30,17 +32,20 @@ from casedesk.core.ids import is_id
 from casedesk.core.loop import Outcome, Step
 from casedesk.core.policy import Mode
 from casedesk.db.repo import for_workspace
+from casedesk.db.usage import check_room
 from casedesk.http.access import Access, Allow
 from casedesk.http.cursors import make_cursor, read_cursor
 from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
 from casedesk.http.failures import as_app_error
+from casedesk.http.models import models
 from casedesk.http.request import RequestId
 from casedesk.http.search import PassageView, Question, passage_view
 
 ASKS_A_MINUTE = 6  # for each user
 VISITOR_ASKS_A_DAY = 20
 VISITOR_KEEPS = timedelta(hours=24)
+WAIT_FOR_THE_LAST = 3  # seconds
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/answers", tags=["answers"])
 
@@ -172,18 +177,45 @@ EVENTS: dict[int | str, dict[str, Any]] = {
 type Asking = Annotated[Access, Depends(Allow("ask"))]
 
 
-async def _may_ask_now(request: Request, access: Asking, body: AskRequest) -> None:
+async def _may_ask_now(request: Request, access: Asking, body: AskRequest) -> AsyncIterator[None]:
     """The limits protect the model, so questions that don't reach it aren't counted."""
-    state, user = request.app.state, access.user
+    state, user, workspace = request.app.state, access.user, access.workspace
+    _, chat = models(request, access)
     if body.mode == "documents":
         async with state.pool.connection() as connection:
-            if await is_ready(connection, access.workspace.id, body.question, state.chat.name):
+            if await is_ready(connection, workspace.id, body.question, chat.name):
+                yield
                 return
-    wait = request.app.state.asks.take(user.id)
-    if not wait and user.is_visitor:
-        wait = request.app.state.visitor_asks.take(user.id)
-    if wait:
-        raise AppError("RATE_LIMITED", retry_after=wait)
+    async with _one_at_a_time(state.answering, user.id):
+        # Here, so that it is an ordinary refusal. The model's own calls are still checked one by
+        # one, because others may ask at the same time.
+        async with state.pool.connection() as connection:
+            await check_room(connection, workspace.id, most_for_answer(chat.name), state.app_cap)
+        wait = state.asks.take(user.id)
+        if not wait and user.is_visitor:
+            wait = state.visitor_asks.take(user.id)
+        if wait:
+            raise AppError("RATE_LIMITED", retry_after=wait)
+        yield
+
+
+@asynccontextmanager
+async def _one_at_a_time(
+    locks: MutableMapping[str, asyncio.Lock], user_id: str
+) -> AsyncIterator[None]:
+    """Until the answer has been sent. Who leaves one for another question may have to wait briefly,
+    because it takes a moment to notice that they left."""
+    lock = locks.setdefault(user_id, asyncio.Lock())
+    try:
+        async with asyncio.timeout(WAIT_FOR_THE_LAST):
+            await lock.acquire()
+    except TimeoutError:
+        message = "Your last question is still being answered. Try again when it is done."
+        raise AppError("RATE_LIMITED", message, retry_after=10) from None
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _citation(quote: Quote) -> CitationView:
@@ -245,7 +277,8 @@ def _send(
     "",
     summary="Ask a question",
     response_class=EventSourceResponse,
-    responses=errors(*IN_WORKSPACE, "PAYLOAD_TOO_LARGE", before_events=True) | EVENTS,
+    responses=errors(*IN_WORKSPACE, "PAYLOAD_TOO_LARGE", "BUDGET_EXCEEDED", before_events=True)
+    | EVENTS,
 )
 async def ask(
     request: Request,
@@ -260,12 +293,13 @@ async def ask(
     If you stop reading, the model stops too, and nothing is saved.
     """
     state = request.app.state
+    embedder, chat = models(request, access)
     days = timedelta(days=access.workspace.answer_retention_days)
     asker = Asker(access.user.id, VISITOR_KEEPS if access.user.is_visitor else days)
     events = answer(
         state.pool,
-        state.embedder,
-        state.chat,
+        embedder,
+        chat,
         access.workspace.id,
         asker,
         body.question,

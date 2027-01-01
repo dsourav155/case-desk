@@ -1717,7 +1717,7 @@ export type AnswersAskErrors = {
      */
     422: Failure;
     /**
-     * `RATE_LIMITED`
+     * `RATE_LIMITED` or `BUDGET_EXCEEDED`
      */
     429: Failure;
     /**

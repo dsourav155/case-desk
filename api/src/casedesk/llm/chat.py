@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from itertools import repeat
 from typing import Self
 
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from casedesk.config import Settings
 from casedesk.llm.client import (
+    TRIES,
     ChatModel,
     Message,
     ModelBusy,
@@ -82,6 +83,11 @@ _WORTH_A_RETRY = (openai.APIConnectionError, openai.InternalServerError, _Broken
 _FAILURES = (openai.OpenAIError, TimeoutError, ValueError, _Broken)
 
 
+def may_cost(error: Exception) -> int:
+    """Whether the provider may have done the work. Not if it refused the request."""
+    return not (isinstance(error, openai.APIStatusError) and error.status_code < 500)
+
+
 class OpenAIChat:
     """Use with `async with`. Errors carry no provider text: it may quote what was sent."""
 
@@ -126,7 +132,7 @@ class OpenAIChat:
         }
         started = False
         try:
-            for may_retry in (True, False):
+            for lost in range(TRIES):
                 usage = finish = None
                 try:
                     async with asyncio.timeout_at(first):
@@ -157,14 +163,14 @@ class OpenAIChat:
                         raise _Broken
                     break
                 except _WORTH_A_RETRY:
-                    if started or not may_retry:
+                    if started or lost == TRIES - 1:
                         raise
         except openai.RateLimitError:
-            raise ModelBusy from None
-        except _FAILURES:
-            raise ModelError from None
+            raise ModelBusy(paid=lost) from None
+        except _FAILURES as error:
+            raise ModelError(paid=lost + may_cost(error)) from None
         if usage:
-            yield usage
+            yield replace(usage, lost=lost)
         if finish == "length":
             raise ModelCutOff
 
@@ -173,20 +179,23 @@ class OpenAIChat:
     ) -> tuple[ToolCall | None, Usage | None]:
         """The first tool the model asks for, or None if it asks for none."""
         body = self._body(messages, TOOL_TOKENS) | {"tools": list(tools)}
+        lost = 0
         try:
             async with asyncio.timeout(self._first_seconds):
                 try:
                     found = await self._ask(body)
                 except _WORTH_A_RETRY:
+                    lost = 1
                     found = await self._ask(body)
             reply = _Reply.model_validate(found)
             calls = reply.choices[0].message.tool_calls if reply.choices else None
         except openai.RateLimitError:
-            raise ModelBusy from None
-        except _FAILURES:
-            raise ModelError from None
+            raise ModelBusy(paid=lost) from None
+        except _FAILURES as error:
+            raise ModelError(paid=lost + may_cost(error)) from None
         call = ToolCall(calls[0].function.name, calls[0].function.arguments) if calls else None
-        return call, reply.total()
+        usage = reply.total()
+        return call, usage and replace(usage, lost=lost)
 
     async def _ask(self, body: dict[str, object]) -> object:
         return await self._client.post(PATH, body=body, cast_to=object)

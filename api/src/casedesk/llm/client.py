@@ -1,8 +1,10 @@
 """What the app needs from a model provider, real or fake."""
 
 from collections.abc import AsyncGenerator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
+
+TRIES = 2  # how often a provider is asked for one reply, at most
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,7 @@ class Usage:
     input_tokens: int
     output_tokens: int = 0
     neurons: float | None = None  # the provider's own count of the cost, if it gives one
+    lost: int = field(default=0, compare=False)  # earlier tries that failed and may have cost too
 
 
 @dataclass(frozen=True)
@@ -25,11 +28,29 @@ class ToolCall:
 
 
 class ModelError(Exception):
-    """The provider failed. Carries no provider text, so none can reach users or logs."""
+    """The provider failed. Carries no provider text, so none can reach users or logs.
+
+    `paid` is how many tries may have cost something. All of them, if nobody knows.
+    """
+
+    def __init__(self, *args: object, paid: int = TRIES) -> None:
+        super().__init__(*args)
+        self.paid = paid
 
 
 class ModelBusy(ModelError):
     """The provider's rate limit or daily allowance was reached."""
+
+    def __init__(self, *args: object, paid: int = 0) -> None:
+        super().__init__(*args, paid=paid)
+
+
+class BudgetExceeded(ModelError):
+    """Our own limit for the day was reached, so the model was not asked."""
+
+    def __init__(self, seconds: int) -> None:
+        super().__init__(paid=0)
+        self.seconds = seconds  # until the next day
 
 
 class ModelCutOff(ModelError):

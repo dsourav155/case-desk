@@ -382,3 +382,38 @@ async def test_the_model_from_the_settings() -> None:
     async with open_chat(load_settings(env)) as model:
         assert isinstance(model, OpenAIChat)
         assert (model._first_seconds, model._seconds, model.name) == (20, 60, GEMMA)
+
+
+@pytest.mark.parametrize(
+    ("turns", "paid"),
+    [
+        ([Turn(status=429, body="{}")], 0),
+        ([Turn(status=400, body="{}")], 0),
+        ([Turn(status=401, body="{}")], 0),
+        ([Turn(status=500, body="{}"), Turn(status=429, body="{}")], 1),
+        ([Turn(status=500, body="{}"), Turn(status=400, body="{}")], 1),
+        ([Turn(status=500, body="{}"), Turn(status=500, body="{}")], 2),
+    ],
+)
+async def test_how_many_tries_may_have_cost_something(
+    provider: Provider, turns: list[Turn], paid: int
+) -> None:
+    provider.turns = [*turns, *turns]
+    async with chat(provider) as model:
+        with pytest.raises(ModelError) as from_stream:
+            await read(model, [])
+        with pytest.raises(ModelError) as from_tool:
+            await model.choose_tool(ASK, [TOOL])
+    assert (from_stream.value.paid, from_tool.value.paid) == (paid, paid)
+
+
+@pytest.mark.parametrize("failures", [0, 1])
+async def test_a_reply_tells_of_the_try_before_it(provider: Provider, failures: int) -> None:
+    failed = [Turn(status=500, body="{}")] * failures
+    provider.turns = [*failed, Turn(GOOD), *failed, Turn(body=whole({"content": "Hi"}))]
+    async with chat(provider) as model:
+        usage = (await read(model, []))[-1]
+        _, used = await model.choose_tool(ASK, [TOOL])
+    assert isinstance(usage, Usage)
+    assert used
+    assert (usage.lost, used.lost) == (failures, failures)
