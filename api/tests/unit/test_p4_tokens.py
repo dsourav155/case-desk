@@ -78,7 +78,11 @@ def changed_after_signing() -> str:
     return f"{head}.{part(claims() | {'sub': 'bob'})}.{signature}"
 
 
-NOW = int(time.time())
+def from_now(seconds: int) -> int:
+    """Worked out when the test runs. The whole run may take minutes."""
+    return int(time.time()) + seconds
+
+
 PUBLIC = SIGNER.private.public_key()
 FORGED: dict[str, Callable[[], str]] = {
     "empty": lambda: "",
@@ -92,8 +96,8 @@ FORGED: dict[str, Callable[[], str]] = {
     "expiry is a word": lambda: SIGNER.token(exp="tomorrow"),
     "expiry is a list": lambda: SIGNER.token(exp=[1]),
     "key id is a number": lambda: f"{part({'alg': 'EdDSA', 'kid': 1})}.{part(claims())}.AAAA",
-    "expired": lambda: SIGNER.token(iat=NOW - 400, exp=NOW - 100),
-    "from the future": lambda: SIGNER.token(iat=NOW + 200, exp=NOW + 500),
+    "expired": lambda: SIGNER.token(iat=from_now(-400), exp=from_now(-100)),
+    "from the future": lambda: SIGNER.token(iat=from_now(200), exp=from_now(500)),
     "no expiry": lambda: SIGNER.token(exp=None),
     "no issue time": lambda: SIGNER.token(iat=None),
     "wrong issuer": lambda: SIGNER.token(iss="http://localhost:3001"),
