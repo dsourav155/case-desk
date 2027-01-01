@@ -1,6 +1,7 @@
 """New visitors can be made for free, so their questions are counted for each address too."""
 
 import io
+import logging
 from collections.abc import Callable, Iterator
 from threading import Thread
 from typing import Any
@@ -99,7 +100,12 @@ def test_without_a_usable_address_everyone_shares_one_count(
     assert ask(client, place, "another")[0] == 429
 
 
-def test_the_address_is_not_logged(client: TestClient, place: str) -> None:
+def test_the_address_is_not_logged(
+    client: TestClient, place: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", root.handlers[:])
+    monkeypatch.setattr(root, "level", root.level)
     written = io.StringIO()
     setup_logging("debug", written)
     for _ in range(41):
