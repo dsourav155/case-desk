@@ -5,7 +5,7 @@
 	"description": "The web app: ask questions about your documents and open the source of every sentence.",
 	"type": "module",
 	"engines": {
-		"node": ">=22"
+		"node": "22.x"
 	},
 	"packageManager": "pnpm@12.31.0",
 	"scripts": {

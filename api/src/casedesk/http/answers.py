@@ -39,11 +39,12 @@ from casedesk.http.describe import IN_WORKSPACE, errors
 from casedesk.http.documents import original_page
 from casedesk.http.failures import as_app_error
 from casedesk.http.models import models
-from casedesk.http.request import RequestId
+from casedesk.http.request import RequestId, address_of
 from casedesk.http.search import PassageView, Question, passage_view
 
 ASKS_A_MINUTE = 6  # for each user
 VISITOR_ASKS_A_DAY = 20
+ADDRESS_ASKS_A_DAY = 40  # by all visitors from one internet address, as a new visitor is free
 VISITOR_KEEPS = timedelta(hours=24)
 WAIT_FOR_THE_LAST = 3  # seconds
 
@@ -193,7 +194,7 @@ async def _may_ask_now(request: Request, access: Asking, body: AskRequest) -> As
             await check_room(connection, workspace.id, most_for_answer(chat.name), state.app_cap)
         wait = state.asks.take(user.id)
         if not wait and user.is_visitor:
-            wait = state.visitor_asks.take(user.id)
+            wait = state.visitor_asks.take(user.id) or state.address_asks.take(address_of(request))
         if wait:
             raise AppError("RATE_LIMITED", retry_after=wait)
         yield

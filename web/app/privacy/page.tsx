@@ -23,6 +23,18 @@ export default function PrivacyPage() {
 					you asked something, but not what.
 				</li>
 			</Part>
+			<Part title="Where the app runs">
+				<li>
+					On computers in the USA: the pages at Vercel, the rest at Render, the
+					database at Neon. Like every website's host, they see your internet
+					address.
+				</li>
+				<li>
+					We count a visitor's questions by internet address, so that no one
+					uses up the free AI for everyone. The address is never saved, and the
+					count is gone when the app restarts.
+				</li>
+			</Part>
 			<Part title="What goes to Cloudflare">
 				<li>
 					Cloudflare runs the AI. It gets each document's text and name once, to

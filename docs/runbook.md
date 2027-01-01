@@ -35,3 +35,67 @@ It runs on [Neon](https://neon.com), on the free plan. That needs no payment car
 | `WEB_DATABASE_URL` | The web app, as `DATABASE_URL` | Read and write the sign-in tables |
 
 **If one of the addresses leaks:** delete `.env.live`, run `make live-db` again, and put the new addresses into both services. That replaces the passwords of the two services. The owner's password is replaced in the Neon console, before that.
+
+## Put it online
+
+The API runs on [Render](https://render.com) and the web app on [Vercel](https://vercel.com), both on their free plans. Neither needs a payment card. If one asks for it, stop.
+
+Each needs the other's address, so the web app's address is filled in last. Until then both use `https://not-set-yet.invalid`, which can never belong to anyone. Don't guess an address instead: the API trusts the sign-ins of the address it is given, and a guessed one may be someone else's.
+
+To copy a value without showing it, run this with the name and the file it is in, then paste:
+
+```
+copy() { grep "^$1=" "$2" | cut -d= -f2- | tr -d '\n' | pbcopy; }
+copy DATABASE_URL .env.live
+```
+
+### 1. Choose the release
+
+Wait until the checks on `main` are green, then give that commit a tag:
+
+```
+git tag v1.0-rc1
+git push origin v1.0-rc1
+```
+
+### 2. The API on Render
+
+1. **New → Blueprint**, and choose this repository. Render reads `render.yaml` and asks for the values that aren't in it:
+
+   | Name | Value |
+   |---|---|
+   | `MIGRATION_DATABASE_URL` | from `.env.live` |
+   | `DATABASE_URL` | from `.env.live` |
+   | `CASE_WEB_ORIGIN` | `https://not-set-yet.invalid` |
+   | `CASE_LLM_BASE_URL` | from `.env` |
+   | `CASE_LLM_API_KEY` | from `.env` |
+   | `CASE_HUB_KEY` | from `.env` |
+
+2. Create it and wait for **Live**. Note its address. `/health` behind it must answer.
+
+### 3. The web app on Vercel
+
+1. **Add New → Project**, and import this repository. Set **Root Directory** to `web`. Leave the build settings as they are: `web/vercel.json` has them.
+2. Add these for **Production** only, and mark the secret ones as sensitive:
+
+   | Name | Value | Secret |
+   |---|---|---|
+   | `NEXT_PUBLIC_API_URL` | the API's address, without a `/` at the end | no |
+   | `DATABASE_URL` | `WEB_DATABASE_URL` from `.env.live` | yes |
+   | `BETTER_AUTH_URL` | `https://not-set-yet.invalid` | no |
+   | `BETTER_AUTH_SECRET` | a new one: `openssl rand -base64 32 \| tr -d '\n' \| pbcopy` | yes |
+
+3. Deploy. Note the address under **Domains**, not the longer one of this single deployment.
+
+### 4. Sign-in with GitHub
+
+On GitHub, **Settings → Developer settings → OAuth Apps → New OAuth App**. The homepage is the web app's address, and the callback is that address followed by `/api/auth/callback/github`. Create a client secret.
+
+### 5. Introduce them to each other
+
+1. Vercel, **Settings → Environment Variables**: set `BETTER_AUTH_URL` to the web app's address without a `/` at the end, and add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Then **Deployments → Redeploy**: a change counts only from the next deployment.
+2. Render, **Environment**: set `CASE_WEB_ORIGIN` to the same address, and choose **Save and deploy**.
+
+### A new release later
+
+Pushing deploys nothing. Tag a commit with green checks, then start both by hand: on Render **Manual Deploy → Deploy a specific commit**, on Vercel **Deployments → Create Deployment** with the same commit. The API goes first.

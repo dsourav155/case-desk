@@ -27,7 +27,7 @@ from casedesk.core.errors import STATUS, AppError
 from casedesk.core.ids import new_id
 from casedesk.db.pool import open_pool
 from casedesk.db.retention import keep_clean
-from casedesk.http.answers import ASKS_A_MINUTE, VISITOR_ASKS_A_DAY
+from casedesk.http.answers import ADDRESS_ASKS_A_DAY, ASKS_A_MINUTE, VISITOR_ASKS_A_DAY
 from casedesk.http.answers import router as answers
 from casedesk.http.audit import router as audit
 from casedesk.http.auth import TokenChecker
@@ -176,6 +176,7 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.requests = RateLimit(REQUESTS_A_MINUTE, 60)
             app.state.asks = RateLimit(ASKS_A_MINUTE, 60)
             app.state.visitor_asks = RateLimit(VISITOR_ASKS_A_DAY, 24 * 3600)
+            app.state.address_asks = RateLimit(ADDRESS_ASKS_A_DAY, 24 * 3600)
             app.state.embedder = embedder
             app.state.chat = chat
             app.state.app_cap = settings.app_daily_neurons

@@ -65,3 +65,5 @@ tests/integration/test_p9_budget.py
 tests/integration/test_p9_usage.py
 tests/integration/test_p10_migrate.py
 tests/integration/test_p10_live_db.py
+tests/unit/test_p10_deploy.py
+tests/integration/test_p10_address.py

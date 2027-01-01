@@ -1,0 +1,44 @@
+# The API as one free web service on Render, near the database (Neon, AWS us-east-1).
+#
+# Nothing secret is written here. The dashboard asks for every `sync: false` value when the
+# Blueprint is first created. Deploys are started by hand, for a release that passed its checks.
+#
+# A free service sleeps after 15 minutes without visitors and takes about a minute to wake.
+services:
+  - type: web
+    name: case-desk-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    rootDir: api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: CASE_ENV
+        value: prod
+      # From .env.live. Used only while it starts, to bring the tables up to date.
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      # From .env.live.
+      - key: DATABASE_URL
+        sync: false
+      # The web app's address. https://not-set-yet.invalid until it has one.
+      - key: CASE_WEB_ORIGIN
+        sync: false
+      - key: CASE_LLM_PROVIDER
+        value: cloudflare
+      - key: CASE_LLM_MODEL
+        value: "@cf/google/gemma-4-26b-a4b-it"
+      - key: CASE_LLM_BASE_URL
+        sync: false
+      - key: CASE_LLM_API_KEY
+        sync: false
+      - key: CASE_EMBED_PROVIDER
+        value: cloudflare
+      - key: CASE_HUB_URL
+        value: https://hub-6m96.onrender.com/mcp
+      - key: CASE_HUB_KEY
+        sync: false

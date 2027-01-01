@@ -34,7 +34,8 @@ def connect(address: Callable[[str], str]) -> Iterator[Connect]:
 def empty() -> Iterator[str]:
     """The address of a database without any tables."""
     name = f"casedesk_test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}_empty"
-    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+    # Not WITH (FORCE): that fails when Postgres happens to be tidying up in there. This waits.
+    drop = sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name))
     with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
         # The migrations also change roles, which all databases share.
         admin.execute("SELECT pg_advisory_lock(hashtext('casedesk_template'))")
