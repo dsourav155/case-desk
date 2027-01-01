@@ -244,7 +244,7 @@ function Chip({
 			name: title,
 			kind: "live news",
 			label: `live news, ${title}, read ${inWords(fetched_at)}`,
-			more: <When at={fetched_at} time />,
+			more: <When at={fetched_at} time="short" />,
 		};
 	} else {
 		const { document_name: name, page } = citation;

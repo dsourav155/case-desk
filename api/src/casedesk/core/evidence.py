@@ -8,6 +8,8 @@ from html import escape
 MAX_SOURCES = 8
 MAX_BYTES = 14_000  # about 3,500 tokens: 4 letters each in English, fewer in other scripts
 
+GAP = "[…]"  # in a live item's text: something was left out here
+
 
 @dataclass(frozen=True, slots=True)
 class Source:

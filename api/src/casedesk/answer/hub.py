@@ -19,7 +19,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
-from casedesk.core.evidence import LiveItem
+from casedesk.core.evidence import GAP, LiveItem
 from casedesk.core.loop import ToolFailed, ToolUnavailable
 from casedesk.core.policy import HUB_CHANGES, HUB_SEARCH, OPEN_ITEM, Days, Item, Run, Words
 from casedesk.intake.read import clean
@@ -241,6 +241,38 @@ def _live(
     return LiveItem(id, _title(title) or site, url, text, datetime.now(UTC), happened_at)
 
 
+def _whole_words(title: str | None, preview: str) -> str:
+    """The title and the pieces of a preview, with a mark wherever something may be missing.
+
+    The hub joins title and text, cuts out the best pieces, and marks the words it found like
+    «this». It also cuts inside names and numbers: "pg_tool" can become "tool" and "10,000" "000".
+    """
+    name = " ".join(clean(title or "").split())
+    pieces = re.sub("[«»]", "", clean(preview)).split(" … ")
+    kept = [name]
+    for number, piece in enumerate(pieces):
+        rest = _after_title(name, piece) if number == 0 else None
+        if rest is None:
+            rest = piece.strip()
+            if rest[:1].islower() or rest[:1].isdigit():
+                rest = "".join(rest.split(maxsplit=1)[1:])
+        if rest[-1:].isdigit():
+            rest = "".join(rest.rsplit(maxsplit=1)[:-1])
+        kept.append(rest)
+    return f" {GAP} ".join(piece for piece in kept if piece)
+
+
+def _after_title(title: str, piece: str) -> str | None:
+    """What follows if the piece begins with the title or its end, or else None."""
+    for start in range(len(title)):
+        if start and (title[start - 1].isalnum() or title[start].isspace()):
+            continue
+        words = r"\s+".join(map(re.escape, title[start:].split()))
+        if found := re.match(rf"\s*{words}(?!\w)", piece):
+            return piece[found.end() :].strip()
+    return None
+
+
 def _any_word(query: str) -> str | None:
     """The same words as alternatives, or None if there is only one."""
     words = [word for word in re.findall(r"\w+", query) if word.casefold() not in ("or", "and")]
@@ -306,8 +338,8 @@ class LiveItems:
         text = await self._call("search_items", {"query": query, "limit": RESULTS})
         items = []
         for hit in _read(_Hits, text).results:
-            # The hub marks the words it found like «this».
-            item = _live(hit.id, hit.title, hit.url, re.sub("[«»]", "", hit.snippet), None)
+            preview = _whole_words(hit.title, hit.snippet)
+            item = _live(hit.id, hit.title, hit.url, preview, None)
             if item:
                 items.append(item)
         return len(text.encode()), items

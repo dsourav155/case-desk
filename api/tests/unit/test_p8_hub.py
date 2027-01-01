@@ -14,8 +14,11 @@ import pytest
 import casedesk
 from casedesk.answer import hub as hub_module
 from casedesk.answer.hub import MAX_RESULT, SECONDS, Hub, LiveItems
+from casedesk.core.citations import Sentence, check
+from casedesk.core.evidence import label_sources
 from casedesk.core.loop import Limits, ToolFailed, ToolUnavailable
 from casedesk.core.policy import RULES, SEARCH, Days, Item, Words
+from casedesk.llm.fake import cited
 from tests import hub_server
 from tests.hub_server import KEY, recorded, wrapped
 
@@ -68,7 +71,7 @@ async def test_search(server: hub_server.Hub, live: LiveItems) -> None:
         "https://example.com/news/1",
     )
     assert recall.text == (
-        "line fitting recall The supplier recalled 1,200 oil line fittings on 10 March 2026."
+        "Oil line fitting recall […] The supplier recalled 1,200 oil line fittings on 10 March 2026."
         " Mechanics must replace them within 30 days & record"
     )
     assert before <= recall.fetched_at <= datetime.now(UTC)
@@ -244,6 +247,89 @@ async def test_names_and_text_are_cleaned(server: hub_server.Hub, live: LiveItem
     assert item.name.startswith("Two lines x")
     assert len(item.name) == 300
     assert item.text == "Café and\nmore"
+
+
+# --- A preview is the title and the text, cut into pieces and joined ---
+
+
+async def preview(server: hub_server.Hub, live: LiveItems, title: str | None, text: str) -> str:
+    found = {"id": "a", "title": title, "url": "https://a.example/", "snippet": text}
+    server.replies["search_items"] = wrapped({"results": [found]})
+    await search(live)
+    return live.best[0].text if live.best else ""
+
+
+TITLE = "pg_tool 1.3: lock analysis for «PostgreSQL» 19"
+
+
+@pytest.mark.parametrize(
+    ("title", "snippet", "text"),
+    [
+        # The hub cuts at "_", "-" and ",", so a piece may begin in the middle of a name or number.
+        (
+            TITLE,
+            "tool 1.3: lock analysis for «PostgreSQL» 19 We announce it … tool keeps «PostgreSQL»",
+            "pg_tool 1.3: lock analysis for PostgreSQL 19 […] We announce it […] keeps PostgreSQL",
+        ),
+        (
+            "A title",
+            "000 people came … Then they left",
+            "A title […] people came […] Then they left",
+        ),
+        (
+            "A title",
+            "They counted 10 … It took 5 days",
+            "A title […] They counted […] It took 5 days",
+        ),
+        ("A title", "A title The text. … More text.", "A title […] The text. […] More text."),
+        ("A title", "title The  text.", "A title […] The  text."),
+        # Only whole words are the title's.
+        ("The cat", "Cats sleep … at night", "The cat […] Cats sleep […] night"),
+        ("NATO", "TO be seen", "NATO […] TO be seen"),
+        ("A", "An engine", "A […] An engine"),
+        ("Engine", "Engine", "Engine"),
+        ("Engine", "word", "Engine"),
+        (None, "The text … More", "The text […] More"),
+        (None, "word", ""),
+    ],
+)
+async def test_only_whole_words_of_a_preview_are_kept(
+    server: hub_server.Hub, live: LiveItems, title: str | None, snippet: str, text: str
+) -> None:
+    title = title and title.replace("«", "").replace("»", "")
+    assert await preview(server, live, title, snippet) == text
+
+
+@pytest.mark.parametrize(
+    ("quote", "is_shown"),
+    [
+        ("an Apache-2.0 licensed extension", False),
+        ("an Apache-2.0 licensed … extension that adds", False),
+        ("an Apache-2.0 licensed […] extension that adds", False),
+        ("independent engine […] We announce", False),
+        ("We announce it, an Apache-2.0 licensed", True),
+        ("extension that adds an optimizer.", True),
+        ("pg_yaap, an independent engine", True),
+    ],
+)
+async def test_no_quote_reaches_across_a_cut(
+    server: hub_server.Hub, live: LiveItems, quote: str, is_shown: bool
+) -> None:
+    text = (
+        "yaap, an independent engine We announce it, an Apache-2.0 licensed"
+        " … Extension that adds an optimizer."
+    )
+    await preview(server, live, "pg_yaap, an independent engine", text)
+    shown = check(cited("S1", quote, "It was announced."), label_sources(live.best))
+    assert isinstance(shown, Sentence) is is_shown
+
+
+async def test_an_opened_item_has_no_cuts(server: hub_server.Hub, live: LiveItems) -> None:
+    """There, three dots are the author's own."""
+    server.replies["get_item"] = wrapped(FULL | {"body": "the engine ran … and then it stopped"})
+    await open_item(live)
+    line = cited("S1", "the engine ran … and then it stopped", "It stopped.")
+    assert isinstance(check(line, label_sources(live.best)), Sentence)
 
 
 @pytest.mark.parametrize("body", [None, "", " \u200b "])

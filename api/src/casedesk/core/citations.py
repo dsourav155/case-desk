@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from casedesk.core.evidence import Evidence
+from casedesk.core.evidence import GAP, Evidence, LiveItem
 
 MAX_LINE = 4096  # bytes
 MAX_SENTENCE = 300
@@ -110,7 +110,10 @@ def check(line: str, evidence: Mapping[str, Evidence]) -> Sentence | Rejected | 
         if place is None:
             return Rejected("quote")
         start, end = place
-        citations.append(Citation(source, source.start_offset + start, source.start_offset + end))
+        citation = Citation(source, source.start_offset + start, source.start_offset + end)
+        if isinstance(source, LiveItem) and GAP in citation.text:
+            return Rejected("quote")  # these words don't stand together in the original
+        citations.append(citation)
     if not _proves_numbers(citations, text):
         return Rejected("number")
     return Sentence(text, tuple(citations))

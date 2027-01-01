@@ -165,6 +165,10 @@ test("a live source is marked as live, with the time it was read", async () => {
 	expect(live?.getAttribute("aria-label")).toMatch(
 		/^Source: live news, Oil line fitting recall, read .*2026/,
 	);
+	// Short beside the sentence, whole in the panel: there is little room.
+	expect(live?.parentElement?.querySelector("time")?.textContent).not.toMatch(
+		/2026/,
+	);
 	expect(live?.parentElement?.querySelector("time")?.dateTime).toBe(
 		"2026-12-31T09:30:00Z",
 	);
@@ -177,6 +181,7 @@ test("a live source is marked as live, with the time it was read", async () => {
 		"Mechanics must replace them within 30 days",
 	);
 	expect(panel.querySelector("time")?.dateTime).toBe("2026-12-31T09:30:00Z");
+	expect(panel.querySelector("time")?.textContent).toMatch(/2026/);
 	const link = within(panel).getByRole("link", { name: /example\.com/ });
 	expect(link.getAttribute("href")).toBe("https://example.com/news/1");
 	expect(link.getAttribute("rel")).toBe("noopener noreferrer");

@@ -143,7 +143,7 @@ def test_an_answer_from_both(
 
 
 def test_only_live_items(client: TestClient, place: str, hub: hub_server.Hub) -> None:
-    use(client, Writer([FIND, None], ("line fitting recall", FACT, "They have 30 days.")))
+    use(client, Writer([FIND, None], ("Oil line fitting recall", FACT, "They have 30 days.")))
     reply = ask(client, place)
     assert data(reply, "done")[0]["status"] == "answered"
     assert len(data(reply, "sentence")[0]["live_citations"]) == 1
@@ -357,7 +357,7 @@ def test_the_saved_events_are_up_to_date(
 
 def test_time_is_kept_as_it_was(client: TestClient, place: str, db: psycopg.Connection) -> None:
     """The quote was true then. Reading the answer later must not make it look newer."""
-    use(client, Writer([FIND, None], ("line fitting recall", FACT, "They have 30 days.")))
+    use(client, Writer([FIND, None], ("Oil line fitting recall", FACT, "They have 30 days.")))
     [done] = data(ask(client, place), "done")
     old = datetime.now(UTC) - timedelta(days=3)
     db.execute("UPDATE app.citations SET fetched_at = %s", (old,))
