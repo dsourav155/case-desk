@@ -6,7 +6,11 @@ How to set up the live app, and what to do with it later.
 
 It runs on [Neon](https://neon.com), on the free plan. That needs no payment card.
 
-**You need:** this repository after `make setup`, a filled-in `.env` with the real model and embeddings, and the three reports from `samples/manifest.json` in `samples/`.
+**You need:** this repository after `make setup`, a filled-in `.env` with the real model and embeddings, and the three reports in `samples/`:
+
+```
+grep -o 'https://.*\.pdf' samples/manifest.json | xargs -n 1 curl -fsSL --output-dir samples -O
+```
 
 1. In the Neon console, create a project: name `case-desk`, Postgres **17**, region **AWS US East 1 (N. Virginia)**. Leave Neon's own sign-in service off.
 2. Open **Connect** and copy the connection string. It starts with `postgresql://`. Whether connection pooling is on makes no difference: the next command uses the direct address.
@@ -123,3 +127,46 @@ It visits the live app the way a visitor does, in about ten seconds (up to two a
 | an original report has status 404 | The publisher moved it. The new address belongs in `samples/manifest.json` and in the live documents. |
 
 Then look at the log on Render for errors for ten minutes.
+
+## Go back to the release before
+
+Do this first when a new release is broken, and look for the cause afterwards. Nothing is built again, so it is quick. The database stays as it is: changes to the tables only ever add something, so the older version still works with them.
+
+1. **The web app, on Vercel:** the project's overview → **Instant Rollback** → the deployment before → **Confirm Rollback**.
+2. **The API, on Render:** **Events** → **Rollback** next to the older commit → **Rollback to this deploy**.
+3. `make smoke`
+
+The web app goes first, because a newer one may need something the older API doesn't have yet. To go forward again, turn the order around: on Render **Rollback** next to the newer commit, then on Vercel **Manage** → the newer deployment → **Confirm**.
+
+- Vercel's free plan goes back one deployment only. For an older one: **Create Deployment** with its commit.
+- Render's free plan keeps a build for 7 days. After that: **Manual Deploy → Deploy a specific commit**, which builds it again.
+- Both bring back the settings of that time too, such as passwords. If one has been replaced since, deploy the older commit anew instead.
+
+**Practised on 2 January 2027** on the live app, from `v1.0-rc3` to `v1.0-rc2` and back:
+
+| | Back | Forward | Failed requests |
+| --- | --- | --- | --- |
+| Web app | 8 s | 8 s | 0 |
+| API | at most 83 s | at most 54 s | 0 |
+
+For the API, Render shows only the minute it started, so these are the longest times possible.
+
+## Build the database again from nothing
+
+Neon keeps the last 6 hours, so look there first: **Restore** in its console. There are no other copies, on purpose: a copy would keep documents that people have deleted. If Neon can't help, accounts, uploads and saved answers are gone, and their owners must be told. The sample case can be made again:
+
+1. Keep the old addresses out of the way: `mv .env.live .env.live.old`.
+2. Follow [The live database](#the-live-database) from step 1: a new project, `make live-db`, the three reports, `make live-sample`.
+3. Put the new addresses into both services: `MIGRATION_DATABASE_URL` and `DATABASE_URL` on Render, `WEB_DATABASE_URL` as `DATABASE_URL` on Vercel. Deploy both again.
+4. `make smoke`. If it passes, delete `.env.live.old`.
+
+**Practised on 2 January 2027** with a new, empty Neon project and a fresh copy of this repository, never with the live database:
+
+| | After |
+| --- | --- |
+| Empty database | 3 s |
+| Code and the three reports | 16 s |
+| Tables and passwords, both services can sign in | 45 s |
+| Sample case loaded, its questions answered | 11 min 54 s |
+
+Nearly all of it is the long way from a laptop to a database on another continent: with a database on the laptop, everything took 2 min 55 s. Step 3 was not part of it.
