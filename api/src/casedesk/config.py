@@ -20,6 +20,7 @@ class Settings(BaseModel):
 
     database_url: SecretStr
     env: Literal["dev", "test", "prod"] = "dev"
+    commit: str | None = None  # which version of the code this is
     # Compared exactly with the browser's Origin header, so no path or trailing slash.
     web_origin: str = Field("http://localhost:3000", pattern=r"^https?://[^/\s*]+$")
     jwks_url: str = Field(default_factory=lambda data: f"{data['web_origin']}/api/auth/jwks")

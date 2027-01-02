@@ -46,11 +46,15 @@ sql "CREATE DATABASE $db OWNER migrator"
 
 network=$(docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' \
 	"$(docker compose ps -q postgres)")
-settings=(--network "$network" --env PORT=9000 --env "DATABASE_URL=$(address api api)")
+settings=(--network "$network" --env PORT=9000 --env RENDER_GIT_COMMIT=0123456789abcdef --env "DATABASE_URL=$(address api api)")
 
 docker run --detach --name "$name" --memory 512m "${settings[@]}" \
 	--env "MIGRATION_DATABASE_URL=$(address migrator migrator)" "$image" >/dev/null
 check "starts on an empty database, on the port it is given" ready
+says_version() {
+	inside python -c "import urllib.request as r; assert r.urlopen('http://127.0.0.1:9000/awake').headers['X-Version'] == '0123456'"
+}
+check "says which version it is" says_version
 check "doesn't run as root" test "$(inside id -u)" = 10001
 check "can't change its own files" fails inside sh -c 'touch /app/new || touch /app/.venv/new'
 # Process 1 is the API. Who can read this can see every setting it was given.

@@ -1,0 +1,35 @@
+# Looks at the live app as a visitor does. By hand after a deploy, and once a week by itself.
+# Not more often: the free server should be asleep when nobody uses it.
+name: smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.15"
+          require-checksums: true
+          enable-cache: true
+
+      - name: Visit the live app
+        run: make smoke

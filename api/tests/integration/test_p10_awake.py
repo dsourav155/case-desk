@@ -39,3 +39,12 @@ def test_the_web_app_never_asks_the_address_that_is_blocked() -> None:
             text = file.read_text()
             assert "healthLive" not in text, file
             assert "/health" not in text, file
+
+
+def test_it_says_which_version_it_is() -> None:
+    def asked(**more: str) -> str | None:
+        settings = load_settings({"DATABASE_URL": "postgresql://not-used", **more})
+        return TestClient(create_app(settings)).get("/awake").headers.get("x-version")
+
+    assert asked(CASE_COMMIT="7d2318109e8f9c18466112fb0dedc3c0578350b2") == "7d23181"
+    assert asked() is None

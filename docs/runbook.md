@@ -106,3 +106,20 @@ On GitHub, **Settings → Developer settings → OAuth Apps → New OAuth App**.
 ### A new release later
 
 Pushing deploys nothing. Tag a commit with green checks, then start both by hand: on Render **Manual Deploy → Deploy a specific commit**, on Vercel **Deployments → Create Deployment** with the same commit. The API goes first.
+
+Then check it:
+
+    make smoke
+
+It visits the live app the way a visitor does, in about ten seconds (up to two and a half minutes more if the API is asleep), and prints a line for each thing it tried: both run the same version, a visitor can sign in, a ready answer and a new one have their quotes on the page they name, search works, the original reports are still online. It needs no password and costs one question to the AI model. GitHub runs it every Monday too, and by hand under **Actions → smoke → Run workflow**.
+
+| It says | What to do |
+| --- | --- |
+| `both run the same version` failed | One of the two still runs the older commit. Deploy that one. |
+| `not told by: web app` | On Vercel, turn on **Settings → Environment Variables → Enable access to System Environment Variables**, then deploy again. |
+| `the API wakes up` failed | Look at the service's log on Render. |
+| `a new question` failed with `BUDGET_EXCEEDED` | The day's free amount is used up. It starts again at 00:00 UTC. |
+| `a ready answer` was not saved in advance | Prepare the sample case again: `make live-sample ID=…` with its id. |
+| an original report has status 404 | The publisher moved it. The new address belongs in `samples/manifest.json` and in the live documents. |
+
+Then look at the log on Render for errors for ten minutes.

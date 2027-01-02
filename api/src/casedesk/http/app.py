@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 
 import httpx2
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -145,8 +145,10 @@ class Status(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-async def _health(request_id: RequestId) -> Envelope[Status]:
-    """The app is running."""
+async def _health(request: Request, response: Response, request_id: RequestId) -> Envelope[Status]:
+    """The app is running. X-Version names the commit, if the host told it."""
+    if version := request.app.state.version:
+        response.headers["X-Version"] = version
     return success(Status(), request_id)
 
 
@@ -210,6 +212,7 @@ def create_app(settings: Settings) -> FastAPI:
         openapi_url=None,
         redirect_slashes=False,
     )  # without openapi_url there are no /docs pages either
+    app.state.version = (settings.commit or "")[:7]
     app.add_middleware(RequestLog)
     # Added last, so it is outermost: the web app can then read every reply, even after a crash.
     app.add_middleware(

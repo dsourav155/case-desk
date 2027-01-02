@@ -1,7 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint typecheck test attack attack-model live check check-image audit eval eval-answers api web client setup-web check-web e2e audit-web live-db live-sample openapi tokens db-up db-down migrate
+.PHONY: help setup lint typecheck test attack attack-model live check check-image audit eval eval-answers api web client setup-web check-web e2e audit-web live-db live-sample smoke openapi tokens db-up db-down migrate
 UV := uv --directory api
 WEB := pnpm --dir web
+URL ?= https://case-desk-xi.vercel.app
 MIGRATION_DATABASE_URL ?= postgresql://migrator:migrator@127.0.0.1:5433/casedesk
 
 help: ## List targets
@@ -68,6 +69,9 @@ live-db: ## Set up the live database, or check it (see docs/runbook.md)
 
 live-sample: ## Load the sample case into the live database (see docs/runbook.md)
 	@./scripts/live-sample.sh $(ID)
+
+smoke: ## Does the live app work? Needs no password, costs one question (URL=https://… for another one)
+	@uv run --project api --frozen casedesk smoke "$(URL)"
 
 setup-web: ## Install the web app's exact locked dependencies
 	$(WEB) install --frozen-lockfile

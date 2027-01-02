@@ -102,6 +102,7 @@ export async function startPlace(name: string) {
 			DATABASE_URL: `${place.database}?application_name=planted-secret`,
 			BETTER_AUTH_URL: place.address,
 			NODE_ENV: "production" as const,
+			VERCEL_GIT_COMMIT_SHA: "0123456789abcdef",
 			NEXT_PUBLIC_API_URL: place.api,
 			NEXT_TELEMETRY_DISABLED: "1",
 		};

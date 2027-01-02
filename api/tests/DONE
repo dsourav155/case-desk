@@ -69,3 +69,4 @@ tests/unit/test_p10_deploy.py
 tests/integration/test_p10_address.py
 tests/integration/test_p10_own_case.py
 tests/integration/test_p10_awake.py
+tests/unit/test_p10_smoke.py

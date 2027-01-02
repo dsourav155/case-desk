@@ -46,6 +46,7 @@ test.each([
 	expect(reply.headers.get("x-frame-options")).toBe("DENY");
 	expect(reply.headers.get("referrer-policy")).toBe("no-referrer");
 	expect(reply.headers.get("x-powered-by")).toBeNull();
+	expect(reply.headers.get("x-version")).toBe("0123456");
 });
 
 test.each([

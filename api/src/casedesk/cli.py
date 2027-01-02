@@ -410,6 +410,8 @@ def main() -> None:
     live_db = commands.add_parser("live-db", help="set up the live database, or check it")
     live_db.add_argument("file", type=Path, help="where its addresses are kept")
     live_db.add_argument("--api", type=Path, default=Path("api"), help="the folder of migrations")
+    visit = commands.add_parser("smoke", help="does the live app work? (costs one question)")
+    visit.add_argument("address", help="of the web app")
     commands.add_parser("openapi", help="print the API description")
     args = parser.parse_args()
 
@@ -427,6 +429,13 @@ def main() -> None:
 
             print(description(), end="")
             return
+        if args.command == "smoke":
+            import httpx2
+
+            from casedesk import smoke
+
+            with httpx2.Client(timeout=60) as client:
+                sys.exit(0 if smoke.run(args.address, client) else 1)
         if args.command == "live-db":
             sys.exit(0 if set_up_live(args.file, args.api) else 1)
         settings = load_settings(os.environ)

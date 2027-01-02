@@ -21,14 +21,14 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Is the app running?
  *
- * The app is running.
+ * The app is running. X-Version names the commit, if the host told it.
  */
 export const healthLive = <ThrowOnError extends boolean = false>(options?: Options<HealthLiveData, ThrowOnError>): RequestResult<HealthLiveResponses, HealthLiveErrors, ThrowOnError> => (options?.client ?? client).get<HealthLiveResponses, HealthLiveErrors, ThrowOnError>({ url: '/health', ...options });
 
 /**
  * Is the app running? For browsers
  *
- * The app is running.
+ * The app is running. X-Version names the commit, if the host told it.
  */
 export const healthAwake = <ThrowOnError extends boolean = false>(options?: Options<HealthAwakeData, ThrowOnError>): RequestResult<HealthAwakeResponses, HealthAwakeErrors, ThrowOnError> => (options?.client ?? client).get<HealthAwakeResponses, HealthAwakeErrors, ThrowOnError>({ url: '/awake', ...options });
 
