@@ -39,7 +39,7 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ refresh() {} }),
 }));
 
-const HEALTH = "http://localhost:8000/health";
+const AWAKE = "http://localhost:8000/awake";
 const LIST = "http://localhost:8000/v1/workspaces";
 const server = setupServer();
 beforeAll(() => {
@@ -75,7 +75,7 @@ const again = () => screen.getByRole("button", { name: "Try again" });
 
 test("the folder sleeps while the server does, and wakes up with it", async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
-	const answer = held(HEALTH, () => ok({ status: "ok" }));
+	const answer = held(AWAKE, () => ok({ status: "ok" }));
 	const { container } = render(
 		<>
 			<Folder />
@@ -97,8 +97,8 @@ test("an API that can't be reached is asked again, until it answers", async () =
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	let asked = 0;
 	server.use(
-		http.get(HEALTH, () =>
-			++asked < 3 ? HttpResponse.error() : ok({ status: "ok" }),
+		http.get(AWAKE, () =>
+			++asked < 22 ? HttpResponse.error() : ok({ status: "ok" }),
 		),
 	);
 	const { container, unmount } = render(
@@ -107,13 +107,14 @@ test("an API that can't be reached is asked again, until it answers", async () =
 			<ApiStatus>All is well.</ApiStatus>
 		</>,
 	);
-	expect(await screen.findByText("The server can't be reached")).toBeTruthy();
+	await pass(95_000);
+	expect(screen.getByText("The server can't be reached")).toBeTruthy();
 	expect(picture(container)).toContain("sleep");
 	await pass(12_000);
 	expect(await screen.findByText("All is well.")).toBeTruthy();
-	expect(asked).toBe(3);
+	expect(asked).toBe(22);
 	await pass(30_000);
-	expect(asked).toBe(3);
+	expect(asked).toBe(22);
 	unmount();
 });
 
@@ -121,16 +122,17 @@ test("nobody is asked any more once the page is left", async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	let asked = 0;
 	server.use(
-		http.get(HEALTH, () => {
+		http.get(AWAKE, () => {
 			asked++;
 			return HttpResponse.error();
 		}),
 	);
 	const { unmount } = render(<ApiStatus>All is well.</ApiStatus>);
-	await screen.findByText("The server can't be reached");
+	await pass(3500);
+	expect(screen.getByRole("status").textContent).toMatch(/waking up/i);
 	unmount();
 	await pass(30_000);
-	expect(asked).toBe(1);
+	expect(asked).toBe(2); // at once, and half a second later
 });
 
 test("a workspace that takes long to open says why", async () => {

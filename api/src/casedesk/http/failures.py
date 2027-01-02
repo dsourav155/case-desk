@@ -25,7 +25,7 @@ def as_app_error(error: Exception) -> AppError:
         case AppError():
             return error
         case FileRefused():
-            return AppError(error.code)
+            return AppError(error.code, error.message)
         case BudgetExceeded():
             return AppError("BUDGET_EXCEEDED", retry_after=error.seconds)
         case ModelBusy():

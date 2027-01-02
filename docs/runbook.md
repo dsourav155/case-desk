@@ -72,6 +72,7 @@ git push origin v1.0-rc1
    | `CASE_HUB_KEY` | from `.env` |
 
 2. Create it and wait for **Live**. Note its address. `/health` behind it must answer.
+3. Open the Blueprint's **Settings** and set **Auto Sync** to **No**. Otherwise a pushed change to `render.yaml` goes live by itself.
 
 ### 3. The web app on Vercel
 
@@ -84,6 +85,12 @@ git push origin v1.0-rc1
    | `DATABASE_URL` | `WEB_DATABASE_URL` from `.env.live` | yes |
    | `BETTER_AUTH_URL` | `https://not-set-yet.invalid` | no |
    | `BETTER_AUTH_SECRET` | a new one: `openssl rand -base64 32 \| tr -d '\n' \| pbcopy` | yes |
+
+   Or paste all four at once into the first name field, after this command:
+
+   ```
+   { echo NEXT_PUBLIC_API_URL=https://case-desk-api.onrender.com; grep '^WEB_DATABASE_URL=' .env.live | cut -c5-; echo BETTER_AUTH_URL=https://not-set-yet.invalid; echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"; } | pbcopy
+   ```
 
 3. Deploy. Note the address under **Domains**, not the longer one of this single deployment.
 

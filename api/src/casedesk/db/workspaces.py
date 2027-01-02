@@ -1,4 +1,4 @@
-"""Workspaces, and who is in them. Only the command line creates them."""
+"""Workspaces, and who is in them."""
 
 import hashlib
 from dataclasses import dataclass
@@ -13,6 +13,8 @@ from casedesk.db.audit import add_audit
 # How much of the day's free model allowance one workspace may use.
 DAILY_NEURONS = 2000
 SAMPLE_DAILY_NEURONS = 5000
+# For a case that someone makes in the web app. Its owner can change it.
+KEEP_DAYS = 30
 
 type Role = Literal["owner", "viewer", "visitor"]
 
@@ -29,14 +31,25 @@ class Workspace:
 
 
 async def create_workspace(
-    connection: AsyncConnection, name: str, *, is_sample: bool, owner: str | None
+    connection: AsyncConnection,
+    name: str,
+    *,
+    is_sample: bool,
+    owner: str | None,
+    retention_days: int | None = None,
 ) -> str:
     id = new_id()
     async with connection.transaction():
         await connection.execute(
-            "INSERT INTO app.workspaces (id, name, is_sample, daily_neurons)"
-            " VALUES (%s, %s, %s, %s)",
-            (id, name, is_sample, SAMPLE_DAILY_NEURONS if is_sample else DAILY_NEURONS),
+            "INSERT INTO app.workspaces (id, name, is_sample, daily_neurons, retention_days)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            (
+                id,
+                name,
+                is_sample,
+                SAMPLE_DAILY_NEURONS if is_sample else DAILY_NEURONS,
+                retention_days,
+            ),
         )
         if owner is not None:
             await connection.execute(
@@ -45,6 +58,51 @@ async def create_workspace(
                 (id, owner),
             )
     return id
+
+
+async def create_own(
+    connection: AsyncConnection, name: str, user_id: str, request_id: str
+) -> Workspace | None:
+    """One for each person. None if they own one already, whoever made it."""
+    async with connection.transaction():
+        # So of two requests at the same moment, the second finds what the first one made.
+        await connection.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended('own case ' || %s, 0))", (user_id,)
+        )
+        owned = await connection.execute(
+            "SELECT 1 FROM app.memberships m JOIN app.workspaces w ON w.id = m.workspace_id"
+            " WHERE m.user_id = %s AND m.role = 'owner' AND NOT w.is_sample LIMIT 1",
+            (user_id,),
+        )
+        if await owned.fetchone():
+            return None
+        id = await create_workspace(
+            connection, name, is_sample=False, owner=user_id, retention_days=KEEP_DAYS
+        )
+        await add_audit(connection, id, user_id, "create", id, "done", request_id)
+        return await find_workspace(connection, id, user_id, is_visitor=False)
+
+
+async def count_all_characters(connection: AsyncConnection) -> int:
+    """Of the documents in every case but the samples.
+
+    Until the transaction ends, others who count have to wait. So two documents that are saved at
+    the same moment can't both take the last room.
+    """
+    await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended('room', 0))")
+    found = await connection.execute(
+        "SELECT coalesce(sum(d.char_count), 0) FROM app.current_documents d"
+        " JOIN app.workspaces w ON w.id = d.workspace_id WHERE NOT w.is_sample"
+    )
+    row = await found.fetchone()
+    return int(row[0]) if row else 0
+
+
+async def is_sample(connection: AsyncConnection, id: str) -> bool:
+    found = await connection.execute(
+        "SELECT 1 FROM app.workspaces WHERE id = %s AND is_sample", (id,)
+    )
+    return await found.fetchone() is not None
 
 
 async def set_hub(connection: AsyncConnection, id: str, *, enabled: bool) -> bool:

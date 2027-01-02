@@ -70,6 +70,10 @@ export default function PrivacyPage() {
 					saved answer that used it.
 				</li>
 				<li>
+					Documents in a case you make here are deleted after 30 days. You can
+					change that in the case's settings.
+				</li>
+				<li>
 					Saved answers are deleted after a number of days that the case's owner
 					chooses, at first 30. A visitor's are deleted after 24 hours.
 				</li>

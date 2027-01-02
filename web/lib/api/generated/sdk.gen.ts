@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AnswersAskData, AnswersAskErrors, AnswersAskResponse, AnswersAskResponses, AnswersGetOneData, AnswersGetOneErrors, AnswersGetOneResponses, AnswersListMineData, AnswersListMineErrors, AnswersListMineResponses, AuditListAllData, AuditListAllErrors, AuditListAllResponses, DocumentsDeleteData, DocumentsDeleteErrors, DocumentsDeleteResponses, DocumentsGetOneData, DocumentsGetOneErrors, DocumentsGetOneResponses, DocumentsGetPageData, DocumentsGetPageErrors, DocumentsGetPageResponses, DocumentsListAllData, DocumentsListAllErrors, DocumentsListAllResponses, DocumentsUploadData, DocumentsUploadErrors, DocumentsUploadResponses, HealthLiveData, HealthLiveErrors, HealthLiveResponses, HealthReadyData, HealthReadyErrors, HealthReadyResponses, InvitesAcceptData, InvitesAcceptErrors, InvitesAcceptResponses, InvitesCancelData, InvitesCancelErrors, InvitesCancelResponses, InvitesCreateData, InvitesCreateErrors, InvitesCreateResponses, InvitesListOpenData, InvitesListOpenErrors, InvitesListOpenResponses, MembersListAllData, MembersListAllErrors, MembersListAllResponses, MembersRemoveData, MembersRemoveErrors, MembersRemoveResponses, SearchPassagesData, SearchPassagesErrors, SearchPassagesResponses, UsageGetTotalsData, UsageGetTotalsErrors, UsageGetTotalsResponses, WorkspacesChangeData, WorkspacesChangeErrors, WorkspacesChangeResponses, WorkspacesGetOneData, WorkspacesGetOneErrors, WorkspacesGetOneResponses, WorkspacesListMineData, WorkspacesListMineErrors, WorkspacesListMineResponses, WorkspacesLiveData, WorkspacesLiveErrors, WorkspacesLiveResponses } from './types.gen';
+import type { AnswersAskData, AnswersAskErrors, AnswersAskResponse, AnswersAskResponses, AnswersGetOneData, AnswersGetOneErrors, AnswersGetOneResponses, AnswersListMineData, AnswersListMineErrors, AnswersListMineResponses, AuditListAllData, AuditListAllErrors, AuditListAllResponses, DocumentsDeleteData, DocumentsDeleteErrors, DocumentsDeleteResponses, DocumentsGetOneData, DocumentsGetOneErrors, DocumentsGetOneResponses, DocumentsGetPageData, DocumentsGetPageErrors, DocumentsGetPageResponses, DocumentsListAllData, DocumentsListAllErrors, DocumentsListAllResponses, DocumentsUploadData, DocumentsUploadErrors, DocumentsUploadResponses, HealthAwakeData, HealthAwakeErrors, HealthAwakeResponses, HealthLiveData, HealthLiveErrors, HealthLiveResponses, HealthReadyData, HealthReadyErrors, HealthReadyResponses, InvitesAcceptData, InvitesAcceptErrors, InvitesAcceptResponses, InvitesCancelData, InvitesCancelErrors, InvitesCancelResponses, InvitesCreateData, InvitesCreateErrors, InvitesCreateResponses, InvitesListOpenData, InvitesListOpenErrors, InvitesListOpenResponses, MembersListAllData, MembersListAllErrors, MembersListAllResponses, MembersRemoveData, MembersRemoveErrors, MembersRemoveResponses, SearchPassagesData, SearchPassagesErrors, SearchPassagesResponses, UsageGetTotalsData, UsageGetTotalsErrors, UsageGetTotalsResponses, WorkspacesChangeData, WorkspacesChangeErrors, WorkspacesChangeResponses, WorkspacesCreateData, WorkspacesCreateErrors, WorkspacesCreateResponses, WorkspacesGetOneData, WorkspacesGetOneErrors, WorkspacesGetOneResponses, WorkspacesListMineData, WorkspacesListMineErrors, WorkspacesListMineResponses, WorkspacesLiveData, WorkspacesLiveErrors, WorkspacesLiveResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -26,6 +26,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const healthLive = <ThrowOnError extends boolean = false>(options?: Options<HealthLiveData, ThrowOnError>): RequestResult<HealthLiveResponses, HealthLiveErrors, ThrowOnError> => (options?.client ?? client).get<HealthLiveResponses, HealthLiveErrors, ThrowOnError>({ url: '/health', ...options });
 
 /**
+ * Is the app running? For browsers
+ *
+ * The app is running.
+ */
+export const healthAwake = <ThrowOnError extends boolean = false>(options?: Options<HealthAwakeData, ThrowOnError>): RequestResult<HealthAwakeResponses, HealthAwakeErrors, ThrowOnError> => (options?.client ?? client).get<HealthAwakeResponses, HealthAwakeErrors, ThrowOnError>({ url: '/awake', ...options });
+
+/**
  * Can the app do its work?
  *
  * The database answers and has every table this version needs.
@@ -41,6 +48,23 @@ export const workspacesListMine = <ThrowOnError extends boolean = false>(options
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/workspaces',
     ...options
+});
+
+/**
+ * Make my own workspace
+ *
+ * One for each person, who becomes its owner. Not for visitors.
+ *
+ * Its documents are deleted after 30 days, unless the owner changes that.
+ */
+export const workspacesCreate = <ThrowOnError extends boolean = false>(options: Options<WorkspacesCreateData, ThrowOnError>): RequestResult<WorkspacesCreateResponses, WorkspacesCreateErrors, ThrowOnError> => (options.client ?? client).post<WorkspacesCreateResponses, WorkspacesCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspaces',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

@@ -173,3 +173,73 @@ test.each([true, false])(
 		expect(link.getAttribute("rel")).toContain("noopener");
 	},
 );
+
+const OWN = { ...sample, id: "w2", name: "My case", is_sample: false };
+const own = { ...OWN, role: "owner" };
+const makeButton = () => screen.queryByRole("button", { name: "Make a case" });
+
+test("someone with an account makes a case, and can add documents at once", async () => {
+	let sent: unknown;
+	server.use(
+		list(sample),
+		http.post(LIST, async ({ request }) => {
+			sent = await request.json();
+			return HttpResponse.json({ ok: true, data: own, request_id: "r" });
+		}),
+	);
+	render(<Workspaces canMake />);
+	const name = await screen.findByLabelText("Name of your case");
+	fireEvent.change(name, { target: { value: " My case " } });
+	fireEvent.click(screen.getByRole("button", { name: "Make a case" }));
+	await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/w/w2/documents"));
+	expect(sent).toEqual({ name: "My case" });
+	expect(screen.getByText(/after 30 days/)).toBeTruthy();
+});
+
+test.each([
+	["a visitor", false, [sample]],
+	["someone who has a case", true, [own, sample]],
+])("%s isn't offered to make one", async (_, canMake, cases) => {
+	server.use(list(...cases));
+	render(<Workspaces canMake={canMake} />);
+	await screen.findByRole("link", { name: "Sample case" });
+	expect(makeButton()).toBeNull();
+});
+
+test("a case shared by someone else, or owning the sample, doesn't count", async () => {
+	server.use(list(OWN, { ...sample, role: "owner" }));
+	render(<Workspaces canMake />);
+	await screen.findByRole("link", { name: "My case" });
+	expect(makeButton()).toBeTruthy();
+});
+
+test("it can be made when there are no cases at all", async () => {
+	render(<Workspaces canMake />);
+	expect(await screen.findByText(/no cases/i)).toBeTruthy();
+	expect(makeButton()).toBeTruthy();
+});
+
+test("says why a case couldn't be made, and keeps the name", async () => {
+	server.use(
+		http.post(LIST, () =>
+			HttpResponse.json(
+				{
+					ok: false,
+					error: { code: "CONFLICT", message: "You have one already." },
+					request_id: "r",
+				},
+				{ status: 409 },
+			),
+		),
+	);
+	render(<Workspaces canMake />);
+	const name =
+		await screen.findByLabelText<HTMLInputElement>("Name of your case");
+	fireEvent.change(name, { target: { value: "Mine" } });
+	fireEvent.click(screen.getByRole("button", { name: "Make a case" }));
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"You have one already.",
+	);
+	expect(name.value).toBe("Mine");
+	expect(push).not.toHaveBeenCalled();
+});

@@ -83,10 +83,12 @@ def test_errors_follow_from_what_a_route_asks_for() -> None:
         refused = any(action not in ALLOWED[role] for action in actions for role in ALLOWED)
         # Not in a workspace yet, but visitors are refused and the invite may not exist.
         joins = route.path == "/v1/invites/accept"
-        assert ("FORBIDDEN" in documented) == (refused or joins), route.path
+        # Visitors can't make a workspace either.
+        makes = (route.path, route.methods) == ("/v1/workspaces", {"POST"})
+        assert ("FORBIDDEN" in documented) == (refused or joins or makes), route.path
         assert ("NOT_FOUND" in documented) == (bool(actions) or joins), route.path
         seen += 1
-    assert seen == len(OPERATIONS) == 23
+    assert seen == len(OPERATIONS) == 25
 
 
 def test_names_for_generated_clients() -> None:
@@ -95,8 +97,10 @@ def test_names_for_generated_clients() -> None:
     ]
     assert names == [
         "health_live",
+        "health_awake",
         "health_ready",
         "workspaces_list_mine",
+        "workspaces_create",
         "workspaces_get_one",
         "workspaces_change",
         "workspaces_live",

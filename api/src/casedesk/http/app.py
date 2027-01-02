@@ -60,7 +60,7 @@ SAFETY_HEADERS = {
     "Strict-Transport-Security": "max-age=31536000",
     "Cache-Control": "no-store",  # replies hold private text
 }
-_HEALTH = ("/health", "/ready")
+_HEALTH = ("/health", "/awake", "/ready")
 _METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 log = logging.getLogger(__name__)
@@ -228,6 +228,15 @@ def create_app(settings: Settings) -> FastAPI:
         name="live",
         tags=["health"],
         summary="Is the app running?",
+        responses=errors(),
+    )
+    # For the web app. Ad blockers refuse /health, because a common list has "||onrender.com/health".
+    app.add_api_route(
+        "/awake",
+        _health,
+        name="awake",
+        tags=["health"],
+        summary="Is the app running? For browsers",
         responses=errors(),
     )
     app.add_api_route(

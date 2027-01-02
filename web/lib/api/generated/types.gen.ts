@@ -765,6 +765,16 @@ export type NewInviteView = {
     token: string;
 };
 
+/**
+ * NewWorkspace
+ */
+export type NewWorkspace = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
 export type Outcome = 'done' | 'refused' | 'failed' | 'unavailable' | 'timed_out';
 
 /**
@@ -1150,6 +1160,31 @@ export type HealthLiveResponses = {
 
 export type HealthLiveResponse = HealthLiveResponses[keyof HealthLiveResponses];
 
+export type HealthAwakeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/awake';
+};
+
+export type HealthAwakeErrors = {
+    /**
+     * `INTERNAL_ERROR`
+     */
+    500: Failure;
+};
+
+export type HealthAwakeError = HealthAwakeErrors[keyof HealthAwakeErrors];
+
+export type HealthAwakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvelopeStatus;
+};
+
+export type HealthAwakeResponse = HealthAwakeResponses[keyof HealthAwakeResponses];
+
 export type HealthReadyData = {
     body?: never;
     path?: never;
@@ -1215,6 +1250,59 @@ export type WorkspacesListMineResponses = {
 };
 
 export type WorkspacesListMineResponse = WorkspacesListMineResponses[keyof WorkspacesListMineResponses];
+
+export type WorkspacesCreateData = {
+    body: NewWorkspace;
+    path?: never;
+    query?: never;
+    url: '/v1/workspaces';
+};
+
+export type WorkspacesCreateErrors = {
+    /**
+     * `UNAUTHENTICATED`
+     */
+    401: Failure;
+    /**
+     * `FORBIDDEN`
+     */
+    403: Failure;
+    /**
+     * `CONFLICT`
+     */
+    409: Failure;
+    /**
+     * `PAYLOAD_TOO_LARGE`
+     */
+    413: Failure;
+    /**
+     * `VALIDATION_ERROR`
+     */
+    422: Failure;
+    /**
+     * `RATE_LIMITED`
+     */
+    429: Failure;
+    /**
+     * `INTERNAL_ERROR`
+     */
+    500: Failure;
+    /**
+     * `UNAVAILABLE`
+     */
+    503: Failure;
+};
+
+export type WorkspacesCreateError = WorkspacesCreateErrors[keyof WorkspacesCreateErrors];
+
+export type WorkspacesCreateResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvelopeWorkspace;
+};
+
+export type WorkspacesCreateResponse = WorkspacesCreateResponses[keyof WorkspacesCreateResponses];
 
 export type WorkspacesGetOneData = {
     body?: never;

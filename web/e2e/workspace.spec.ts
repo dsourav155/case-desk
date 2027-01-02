@@ -1,11 +1,13 @@
 import {
 	api,
 	expect,
+	mistakes,
 	signIn,
 	signInAsOwner,
 	test,
 	upload,
 	uploadWhenFree,
+	whenFree,
 } from "./place";
 
 test("an owner uploads a file, asks about it, and deletes it", async ({
@@ -181,4 +183,44 @@ SAY ${JSON.stringify({ c: [{ id: "S1", q: "fuel pump had stopped" }], s: "The fu
 	await expect(beside("New answers")).toContainText(/[1-9]/);
 	await expect(beside("First sentence")).toContainText(/half within \d\.\d s/);
 	await expect(beside("Today")).toContainText(/[1-9]\d* of 2,000 units/);
+});
+
+test("someone new makes a case and uploads to it, and can't make another", async ({
+	page,
+	place,
+}) => {
+	await signIn(page, place);
+	await page.goto("/");
+	await page.getByLabel("Name of your case").fill("Ann's case");
+	expect(await mistakes(page, "new case")).toEqual([]);
+	await page.getByRole("button", { name: "Make a case" }).click();
+	await expect(page.getByRole("heading", { name: "Ann's case" })).toBeVisible();
+	const documents = "**/v1/workspaces/*/documents";
+	await page.route(documents, async (route) => {
+		if (route.request().method() !== "POST") return route.continue();
+		await route.fulfill({ response: await whenFree(() => route.fetch()) });
+	});
+	await page.getByLabel("File").setInputFiles({
+		name: "valve.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.from("The valve was open."),
+	});
+	await page.getByRole("button", { name: "Upload" }).click();
+	await expect(page.getByText("valve.txt can be searched now.")).toBeVisible();
+
+	await page.goto("/");
+	await expect(page.getByRole("link", { name: "Ann's case" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Make a case" })).toHaveCount(
+		0,
+	);
+});
+
+test("the form for a new case fits a small screen", async ({ page, place }) => {
+	await signIn(page, place);
+	await page.setViewportSize({ width: 320, height: 700 });
+	await page.goto("/");
+	await page.getByLabel("Name of your case").waitFor();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
 });

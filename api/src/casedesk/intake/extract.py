@@ -25,9 +25,10 @@ type Code = Literal[
 
 
 class FileRefused(Exception):
-    def __init__(self, code: Code) -> None:
+    def __init__(self, code: Code, message: str | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.message = message  # None: what the code always says
 
 
 class Extracted(BaseModel):

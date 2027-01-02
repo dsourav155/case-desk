@@ -184,7 +184,7 @@ test("a sleeping server is told apart from a broken one", async ({
 	const asleep = new Promise<void>((resolve) => {
 		wake = resolve;
 	});
-	await page.route(`${place.api}/health`, async (route) => {
+	await page.route(`${place.api}/awake`, async (route) => {
 		await asleep;
 		await route.continue();
 	});
@@ -201,4 +201,21 @@ test("a sleeping server is told apart from a broken one", async ({
 	await expect(page.getByText(/three public crash reports/)).toBeVisible();
 	await expect(folder).toHaveAttribute("src", /hero/);
 	expect(complaints).toEqual([]);
+});
+
+test("an ad blocker doesn't make the server look asleep", async ({
+	page,
+	place,
+	complaints,
+}) => {
+	await page.route(`${place.api}/{health,awake}`, (route) =>
+		route.abort("blockedbyclient"),
+	);
+	await signInAsOwner(page, place);
+	await page.goto("/");
+	await page.getByRole("link", { name: "Private case" }).waitFor();
+	await page.waitForTimeout(4000); // longer than it waits before it says so
+	await expect(page.getByText(/Waking up|can't be reached/)).toHaveCount(0);
+	await expect(page.locator("main img").first()).toHaveAttribute("src", /hero/);
+	complaints.splice(0); // the browser reports what was blocked
 });

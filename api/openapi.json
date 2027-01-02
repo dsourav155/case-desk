@@ -51,6 +51,51 @@
         }
       }
     },
+    "/awake": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Is the app running? For browsers",
+        "description": "The app is running.",
+        "operationId": "health_awake",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Status_"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ready": {
       "get": {
         "tags": [
@@ -161,6 +206,241 @@
                       "error": {
                         "code": "UNAUTHENTICATED",
                         "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "summary": "Too many requests. Try again later.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests. Try again later."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "summary": "Something went wrong on our side.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Something went wrong on our side."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again, if known.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "UNAVAILABLE": {
+                    "summary": "The service is not available right now. Try again shortly.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAVAILABLE",
+                        "message": "The service is not available right now. Try again shortly."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Make my own workspace",
+        "description": "One for each person, who becomes its owner. Not for visitors.\n\nIts documents are deleted after 30 days, unless the owner changes that.",
+        "operationId": "workspaces_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWorkspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Workspace_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "summary": "Sign in to continue.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Sign in to continue."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "summary": "You are not allowed to do this.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "You are not allowed to do this."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "CONFLICT": {
+                    "summary": "This can't be done in the current state.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "CONFLICT",
+                        "message": "This can't be done in the current state."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "summary": "This is too large.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "This is too large."
+                      },
+                      "request_id": "01JZ0000000000000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "examples": {
+                  "VALIDATION_ERROR": {
+                    "summary": "The request is not valid.",
+                    "value": {
+                      "ok": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "The request is not valid."
                       },
                       "request_id": "01JZ0000000000000000000000"
                     }
@@ -5992,6 +6272,21 @@
           "token"
         ],
         "title": "NewInviteView"
+      },
+      "NewWorkspace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NewWorkspace"
       },
       "Outcome": {
         "type": "string",

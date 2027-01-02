@@ -71,8 +71,8 @@ export function Upload({
 					className="rule max-w-full cursor-pointer border-dashed! px-3 py-5 file:mr-3 file:cursor-pointer file:bg-ink file:px-4 file:py-2 file:font-medium file:text-page"
 				/>
 				<p id="file-limits" className="text-sm">
-					A PDF or plain text, up to {MAX_MB} MB and 500 pages. Scans without
-					text can't be read.
+					A PDF or plain text, up to {MAX_MB} MB and 500 pages. A case holds
+					about 500 pages in all. Scans without text can't be read.
 				</p>
 			</div>
 			<div className="flex flex-col gap-3 p-5">

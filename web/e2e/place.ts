@@ -79,7 +79,7 @@ export async function api(page: Page, place: Place, method: string, path = "") {
  * The API reads only a few files at once, and asks others to try again. The tests run side by
  * side, so they do what it asks.
  */
-async function whenFree<T extends { status(): number }>(
+export async function whenFree<T extends { status(): number }>(
 	send: () => Promise<T>,
 ): Promise<T> {
 	for (let tries = 0; ; tries++) {

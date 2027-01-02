@@ -9,6 +9,7 @@ import { resultOf } from "@/lib/problem";
 import { useList } from "@/lib/use-list";
 
 const ACTIONS: Record<string, string> = {
+	create: "made this case",
 	upload: "uploaded a document",
 	delete: "deleted a document",
 	ask: "asked a question",

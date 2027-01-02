@@ -13,10 +13,15 @@ from casedesk.core.ids import new_id
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import Document, NewDocument, Page, for_workspace
 from casedesk.db.retention import delete_expired_documents
+from casedesk.db.workspaces import count_all_characters, is_sample
 from casedesk.intake.extract import Extractor, FileRefused
 from casedesk.intake.read import clean
 
 MAX_ADDRESS = 2000
+# Characters of text. In the database each takes about 40 bytes, most of them for searching, and
+# the free one holds 1 GB. Samples don't count: only the command line fills them.
+CASE_ROOM = 1_250_000  # about 500 pages
+APP_ROOM = 5_000_000  # all cases together
 
 _HTTPS = TypeAdapter[AnyUrl](
     Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"], host_required=True)],
@@ -56,10 +61,14 @@ class Uploader:
         extractor: Extractor,
         *,
         max_bytes: int,
+        case_room: int = CASE_ROOM,
+        app_room: int = APP_ROOM,
     ) -> None:
         self._pool = pool
         self._extractor = extractor
         self._max_bytes = max_bytes
+        self._case_room = case_room
+        self._app_room = app_room
 
     async def add(
         self,
@@ -99,6 +108,7 @@ class Uploader:
                 async with connection.transaction():
                     is_new = await repo.add_document(document, pages)
                     if is_new:
+                        await self._check_room(connection, workspace_id)
                         await add_audit(
                             connection,
                             workspace_id,
@@ -113,6 +123,23 @@ class Uploader:
                     return saved, is_new
                 # An expired copy of the file is in the way, or was until just now.
                 await delete_expired_documents(connection, request_id)
+
+    async def _check_room(self, connection: AsyncConnection, workspace_id: str) -> None:
+        """Called with the document already in. Refusing it takes it out again."""
+        if await is_sample(connection, workspace_id):
+            return
+        if await for_workspace(connection, workspace_id).count_characters() > self._case_room:
+            raise FileRefused(
+                "PAYLOAD_TOO_LARGE",
+                "This case has no room for it. A case holds about 500 pages."
+                " Delete a document, or choose a shorter one.",
+            )
+        if await count_all_characters(connection) > self._app_room:
+            raise FileRefused(
+                "PAYLOAD_TOO_LARGE",
+                "This free app has no room for it right now. Try a shorter one, or come back"
+                " another day.",
+            )
 
     async def _read(self, chunks: AsyncIterable[bytes]) -> tuple[bytes, bytes]:
         """The file and its hash. Stops as soon as it is too large."""

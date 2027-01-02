@@ -24,8 +24,10 @@ from tests.key_server import Signer, serve
 # What each route needs. None: any signed-in user. "open": nobody has to sign in.
 ROUTES: dict[tuple[str, str], Action | None | str] = {
     ("GET", "/health"): "open",
+    ("GET", "/awake"): "open",
     ("GET", "/ready"): "open",
     ("GET", "/v1/workspaces"): None,
+    ("POST", "/v1/workspaces"): None,
     ("GET", "/v1/workspaces/{workspace_id}"): "view",
     ("GET", "/v1/workspaces/{workspace_id}/live"): "ask",
     ("POST", "/v1/workspaces/{workspace_id}/search"): "search",

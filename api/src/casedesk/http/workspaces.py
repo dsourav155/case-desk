@@ -2,21 +2,36 @@ from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from casedesk.core.envelope import Envelope, success
+from casedesk.core.errors import AppError
 from casedesk.db.audit import add_audit
 from casedesk.db.repo import for_workspace
-from casedesk.db.workspaces import Workspace, list_workspaces
+from casedesk.db.workspaces import Workspace, create_own, list_workspaces
 from casedesk.http.access import Access, Allow, as_it_works
 from casedesk.http.auth import CurrentUser
 from casedesk.http.describe import IN_WORKSPACE, SIGNED_IN, errors
 from casedesk.http.request import RequestId
+from casedesk.intake.read import clean
 
 router = APIRouter(prefix="/v1/workspaces", tags=["workspaces"])
 
 
 type Days = Annotated[int, Field(strict=True, ge=1, le=3650)]
+
+
+def _name(given: str) -> str:
+    name = " ".join(clean(given).split())
+    if not name:
+        raise ValueError("must not be empty")
+    return name
+
+
+class NewWorkspace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(max_length=80), AfterValidator(_name)]
 
 
 class LiveView(BaseModel):
@@ -46,6 +61,28 @@ async def list_mine(
     async with request.app.state.pool.connection() as connection:
         found = await list_workspaces(connection, user.id, is_visitor=user.is_visitor)
     return success([as_it_works(request, workspace) for workspace in found], request_id)
+
+
+@router.post(
+    "",
+    summary="Make my own workspace",
+    responses=errors(*SIGNED_IN, "FORBIDDEN", "CONFLICT", "PAYLOAD_TOO_LARGE", "VALIDATION_ERROR"),
+)
+async def create(
+    request: Request, user: CurrentUser, request_id: RequestId, body: NewWorkspace
+) -> Envelope[Workspace]:
+    """One for each person, who becomes its owner. Not for visitors.
+
+    Its documents are deleted after 30 days, unless the owner changes that.
+    """
+    if user.is_visitor:
+        raise AppError("FORBIDDEN", "Sign in with an account to make a case.")
+    async with request.app.state.pool.connection() as connection:
+        made = await create_own(connection, body.name, user.id, request_id)
+    if made is None:
+        raise AppError("CONFLICT", "You have a case of your own already.")
+    request.state.workspace_id = made.id  # for the log
+    return success(as_it_works(request, made), request_id)
 
 
 @router.get("/{workspace_id}", summary="Get a workspace", responses=errors(*IN_WORKSPACE))

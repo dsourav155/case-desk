@@ -165,6 +165,7 @@ READS: dict[str, Callable[[Repo], Awaitable[object]]] = {
     "get_document": lambda repo: repo.get_document("doc-a"),
     "get_documents": lambda repo: repo.get_documents(["doc-a"]),
     "list_documents": lambda repo: repo.list_documents(),
+    "count_characters": lambda repo: repo.count_characters(),
     "get_page": lambda repo: repo.get_page("doc-a", 1),
     "list_pages": lambda repo: repo.list_pages("doc-a"),
     "get_page_starts": page_starts,

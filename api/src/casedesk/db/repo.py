@@ -304,6 +304,15 @@ class Repo:
             )
             return await cursor.fetchall()
 
+    async def count_characters(self) -> int:
+        """Of all its documents."""
+        found = await self._connection.execute(
+            "SELECT coalesce(sum(char_count), 0) FROM app.current_documents WHERE workspace_id = %s",
+            (self._workspace_id,),
+        )
+        row = await found.fetchone()
+        return int(row[0]) if row else 0
+
     async def delete_document(
         self, document_id: str, *, expired_only: bool = False
     ) -> Document | None:
