@@ -328,3 +328,21 @@ happened, and why the two differ. The prediction is written before the run.
 - **Why the times differ from the prediction:** the middle is as expected, but 4 of 20 answers took longer than 5 seconds. In those, the call to the model took 5.8 to 9.7 seconds of the whole time. Length is not the reason: the slowest wrote 77 tokens, and one with 200 tokens took under 2 seconds. Our search is not the reason either. Whether the wait was at the provider or on the way there is unknown.
 - **What this does not show:** the speed of the deployed app, or with several people asking at once. With 20 answers, "95% within" is simply the second slowest. The assistant makes more calls for each question and costs more.
 - **Decision:** nothing changes. With 9,000 neurons a day for the whole app, there is room for about 270 ordinary answers. Saved answers cost nothing.
+
+### 2027-01-02 · How fast is the deployed app?
+
+- **Question:** does a search on the live app take at most 500 ms in 95% of cases once everything is awake, the goal set before it was built? How long do people there wait for the first checked sentence?
+- **Setup:** API on Render's and database on Neon's free plan, both in Virginia, embeddings from Cloudflare. A visitor on a laptop on another continent runs the 30 tuning questions as searches, one after another with a pause between them. Before each one, a request that does nothing is timed on the same connection; subtracting it leaves roughly the time spent in the app. The times to the first sentence come from the app's usage table: the new questions asked on the live app so far.
+- **Prediction:** a search takes 650 ms at the median and 1,000 ms at 95%, without the way there and back. So the goal is missed: turning the question into a vector took about 600 ms in the few live searches seen before. First sentence: 1.8 s at the median.
+- **Result:** no search fell back to words only.
+
+  | 30 searches, in ms | Median | 95% within | Slowest |
+  |---|---|---|---|
+  | As the visitor sees it | 502 | 1,465 | 3,545 |
+  | A request that does nothing | 318 | 459 | 1,225 |
+  | The difference: roughly the app's own time | **188** | **368** (goal: 500) | 3,091 |
+
+  First checked sentence, from 9 answers written by the deployed app: **1.6 s** at the median, 2.6 s at the slowest (goal: 5 s at the median).
+- **Why they differ:** the searches seen before came after a pause, when the connection to the embedding service had to be made first. With a warm one, that step took about 100 ms, not 600. The first search after a pause is still slower.
+- **What this does not show:** 30 searches by one person from one place, so "95% within" is the second slowest. The one search of 3 seconds is unexplained. Subtracting the trip is rough, because the trip itself varies: one difference came out below zero. Nothing is said about many people at once, or about the minute that a sleeping server needs to wake up. Four answers that were prepared from the laptop are left out of the times to the first sentence.
+- **Decision:** nothing changes.

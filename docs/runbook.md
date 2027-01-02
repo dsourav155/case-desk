@@ -128,6 +128,19 @@ It visits the live app the way a visitor does, in about ten seconds (up to two a
 
 Then look at the log on Render for errors for ten minutes.
 
+## When something is wrong
+
+| What | First | Then |
+| --- | --- | --- |
+| A new release is broken | [Go back to the release before](#go-back-to-the-release-before) | Repeat the fault in a test, then fix it |
+| A key has leaked | Make it invalid where it came from: Cloudflare, GitHub, Neon or the hub | Put a new one into the service that uses it, deploy, and look at the usage for strange calls |
+| `BETTER_AUTH_SECRET` has leaked | Put a new one into Vercel, empty the table `auth.jwks`, and deploy | Everyone has to sign in again |
+| Someone saw another person's case | Suspend the service on Render | Find it with a failing test, fix it, and tell those concerned |
+| The free AI is used up | Nothing. It starts again at 00:00 UTC; the ready questions still work | Look at who used it, and lower the limits if needed |
+| Asking must stop now | On Render, set `CASE_APP_DAILY_NEURONS` to `0` and deploy | Ready answers, search by words and reading still work |
+| The model is gone | On Render, set `CASE_LLM_MODEL` to the second-best one in `EXPERIMENTS.md` | Prepare the ready answers again and run `make smoke` |
+| The database is lost | [Build the database again](#build-the-database-again-from-nothing) | |
+
 ## Go back to the release before
 
 Do this first when a new release is broken, and look for the cause afterwards. Nothing is built again, so it is quick. The database stays as it is: changes to the tables only ever add something, so the older version still works with them.
