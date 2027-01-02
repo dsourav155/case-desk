@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from casedesk import __version__
 from casedesk.answer.hub import Hub
 from casedesk.config import Settings, load_settings
 from casedesk.core.envelope import Envelope, failure, success
@@ -205,6 +206,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = FastAPI(
         title="case-desk",
+        version=__version__,
         description="Ask questions about a workspace's documents, or search them. Every JSON reply"
         " has the same shape, and every `/v1` route needs a token from the web app.",
         generate_unique_id_function=operation_id,

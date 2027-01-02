@@ -1,6 +1,6 @@
 [project]
 name = "casedesk"
-version = "0.0.0"
+version = "1.0.0"
 description = "Answers questions about documents, with a checked quote behind every sentence"
 requires-python = "==3.13.*"
 dependencies = [

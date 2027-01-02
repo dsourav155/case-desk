@@ -3,7 +3,7 @@
   "info": {
     "title": "case-desk",
     "description": "Ask questions about a workspace's documents, or search them. Every JSON reply has the same shape, and every `/v1` route needs a token from the web app.",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/health": {

@@ -1,6 +1,6 @@
 {
 	"name": "case-desk-web",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"private": true,
 	"description": "The web app: ask questions about your documents and open the source of every sentence.",
 	"type": "module",

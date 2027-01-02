@@ -6,6 +6,7 @@ import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import iter_route_contexts
 
+from casedesk import __version__
 from casedesk.config import load_settings
 from casedesk.core.errors import STATUS
 from casedesk.http.access import ALLOWED, Allow
@@ -30,6 +31,10 @@ def codes(operation: dict[str, Any]) -> set[str]:
 
 def test_the_saved_description_is_up_to_date() -> None:
     assert SAVED.read_text() == description(), "run `make openapi`"
+
+
+def test_the_description_names_this_release() -> None:
+    assert API["info"]["version"] == __version__
 
 
 @pytest.mark.parametrize(("path", "method", "operation"), OPERATIONS)
