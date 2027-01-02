@@ -41,6 +41,7 @@ class App:
     def __init__(self) -> None:
         self.web_version = self.api_version = "abc1234"
         self.asleep = 0  # how often it gives no answer first
+        self.database_asleep = 0  # how often it is not ready first
         self.ready_answer = answer(cached=True)
         self.not_found = events(("done", {"status": "not_found", "cached": True}))
         self.new_answers = [answer(cached=False)]
@@ -76,6 +77,9 @@ class App:
         if path == "POST /v1/workspaces/s/answers":
             return self._answer(json.loads(request.content)["question"])
         status, body = self.replies[path]
+        if path == "GET /ready" and self.database_asleep:
+            self.database_asleep -= 1
+            status = 503
         headers = {}
         if path == "GET /":
             headers["content-security-policy"] = f"default-src 'none'; connect-src 'self' {API}"
@@ -188,6 +192,12 @@ def test_what_is_broken_is_named(
 def test_it_waits_for_a_sleeping_server(capsys: pytest.CaptureFixture[str]) -> None:
     app = App()
     app.asleep = 5
+    assert run(app, capsys)[0]
+
+
+def test_it_waits_for_a_sleeping_database(capsys: pytest.CaptureFixture[str]) -> None:
+    app = App()
+    app.database_asleep = 2
     assert run(app, capsys)[0]
 
 

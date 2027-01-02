@@ -13,14 +13,15 @@ import httpx2
 
 READY = "What caused the Colgan Air crash?"  # answered in advance
 NOT_IN_THERE = "What was the pilot's favorite food?"  # this one too
-# One of these is asked. A day's answers are saved, so the next run may need another.
+# One of these is asked; all were tried before. A day's answers are saved, so the next run may
+# need another.
 NEW = (
     "How many people were on board the Asiana airplane?",
     "What type of helicopter crashed?",
     "Where was the Colgan Air flight going?",
     "At which airport did the Asiana airplane crash?",
-    "How many people were on board the helicopter?",
-    "From where did the Colgan Air flight depart?",
+    "Which company operated the helicopter?",
+    "Was the helicopter pilot using night vision goggles?",
 )
 WAKING = 150  # seconds
 AGAIN = 5
@@ -76,9 +77,13 @@ class _Visit:
         raise Failed("no answer")
 
     def database(self) -> str:
-        reply = self.client.get(self.api + "/ready")
-        _must(reply.status_code == 200, f"status {reply.status_code}")
-        return ""
+        # It sleeps after five quiet minutes, sooner than the API. The first look wakes it.
+        for _ in range(4):
+            reply = self.client.get(self.api + "/ready")
+            if reply.status_code == 200:
+                return ""
+            self.pause(AGAIN)
+        raise Failed(f"status {reply.status_code}")
 
     def same_version(self) -> str:
         silent = [part for part, version in self.versions.items() if not version]
